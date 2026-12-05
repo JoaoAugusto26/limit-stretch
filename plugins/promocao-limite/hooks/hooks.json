@@ -1,0 +1,63 @@
+{
+  "description": "promocao-limite: regras no começo da sessão, guarda de leitura de arquivo grande, saída de teste encurtada e aviso de contexto grande, screenshot do navegador em meia escala.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v py >/dev/null 2>&1; then py -3 -I -S \"${CLAUDE_PLUGIN_ROOT}/scripts/regras.py\"; else python3 -I -S \"${CLAUDE_PLUGIN_ROOT}/scripts/regras.py\"; fi",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v py >/dev/null 2>&1; then py -3 -I -S \"${CLAUDE_PLUGIN_ROOT}/scripts/guarda_leitura.py\"; else python3 -I -S \"${CLAUDE_PLUGIN_ROOT}/scripts/guarda_leitura.py\"; fi",
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v py >/dev/null 2>&1; then py -3 -I -S \"${CLAUDE_PLUGIN_ROOT}/scripts/encurtar_testes.py\"; else python3 -I -S \"${CLAUDE_PLUGIN_ROOT}/scripts/encurtar_testes.py\"; fi",
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__Claude_Browser__computer|mcp__Claude_Browser__browser_batch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v py >/dev/null 2>&1; then py -3 -I -S \"${CLAUDE_PLUGIN_ROOT}/scripts/screenshot_menor.py\"; else python3 -I -S \"${CLAUDE_PLUGIN_ROOT}/scripts/screenshot_menor.py\"; fi",
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v py >/dev/null 2>&1; then py -3 -I -S \"${CLAUDE_PLUGIN_ROOT}/scripts/aviso_contexto.py\"; else python3 -I -S \"${CLAUDE_PLUGIN_ROOT}/scripts/aviso_contexto.py\"; fi",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

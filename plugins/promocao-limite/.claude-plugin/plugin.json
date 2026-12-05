@@ -1,0 +1,10 @@
+{
+  "name": "promocao-limite",
+  "version": "1.0.0",
+  "description": "Faz o limite de uso do Claude Code render mais mantendo o Opus 5.5 no esforço máximo: corta o que gasta sem ajudar (contexto inchado, saídas enormes, idas e voltas à toa, leitura cara feita pelo modelo caro).",
+  "author": {
+    "name": "João Augusto"
+  },
+  "license": "Todos os direitos reservados (ver LICENSE)",
+  "keywords": ["economia", "limite de uso", "tokens", "contexto"]
+}

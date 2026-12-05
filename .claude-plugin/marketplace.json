@@ -1,0 +1,14 @@
+{
+  "name": "promocao-limite",
+  "description": "Faz o limite de uso do Claude Code render mais, sem baixar o modelo nem o esforço.",
+  "owner": {
+    "name": "João Augusto"
+  },
+  "plugins": [
+    {
+      "name": "promocao-limite",
+      "source": "./plugins/promocao-limite",
+      "description": "Regras de economia, subagentes baratos, hooks que cortam desperdício, statusline de uso e raio-x do consumo."
+    }
+  ]
+}

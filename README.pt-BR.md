@@ -1,0 +1,118 @@
+# promocao-limite
+
+[English](README.md) | **Português**
+
+Um plugin do Claude Code que faz o seu limite de uso render mais **sem baixar o modelo nem o nível de esforço**. Ele
+corta o que gasta o limite sem melhorar a resposta: contexto inchado, saídas enormes de ferramentas, idas e voltas
+desnecessárias e leitura cara feita pelo modelo caro.
+
+> Medições completas e detalhes: [LEIAME.md](LEIAME.md).
+> Projeto independente. Sem vínculo com a Anthropic nem endosso dela.
+
+## O que ele faz e o que não faz
+
+- **Não aumenta o limite do plano.** Nada consegue isso, e burlar o limite (com várias contas, por exemplo) viola os
+  termos de uso.
+- **Diminui o custo de cada tarefa.** No Claude Code, cada pedido reenvia a conversa inteira (lida do cache, mais
+  barata, mas ainda contada). O que mais pesa raramente é o nível de esforço: é um contexto grande relido muitas vezes.
+
+## Resultados (no uso do autor)
+
+Medidos com o próprio `raio_x.py` do plugin nas transcrições que o Claude Code salva no computador. Os custos são
+estimados pelos preços da API, a melhor referência disponível, já que a conta do limite do plano não é pública.
+
+| | Antes | Depois |
+|---|---|---|
+| Contexto médio por pedido (14 dias, em volta da ativação da compactação antecipada) | 440 mil tokens | 249 mil tokens (−43%) |
+| Contexto médio por pedido (uma semana contra a anterior) | 551 mil tokens | 261 mil tokens (−53%) |
+| Custo estimado por mensagem do usuário (uma semana contra a anterior) | | −72% |
+| Pedidos por mensagem do usuário (uma semana contra a anterior) | 39 | 22 |
+
+Esses números são de antes da versão 2.1.334 do Claude Code, quando o padrão compactava perto de 967 mil tokens e o
+instalador do plugin punha a compactação perto de 392 mil. Da 2.1.334 em diante, o próprio Claude Code compacta perto
+de 367 mil por padrão nos modelos de 1 milhão.
+
+## O que tem dentro
+
+| Parte | O que faz |
+|---|---|
+| Regras da sessão (hook `SessionStart`) | Umas 300 palavras de preferências de economia: juntar chamadas de ferramenta independentes, ler só o necessário, delegar buscas amplas, não invalidar o cache, sugerir `/clear` quando o assunto muda. Voltam depois de `/clear` e `/compact`. |
+| Subagente `explorador` (Haiku) | Faz as buscas e leituras pesadas e devolve só um resumo, então a leitura nunca entra no contexto do modelo principal. |
+| Subagente `operario` (Sonnet) | Executa tarefas mecânicas já decididas (renomear em lote, arquivos repetitivos). |
+| Trava de leitura (`PreToolUse` no `Read`) | Segura uma vez a leitura inteira de um arquivo com mais de 1.200 linhas ou 120 KB e sugere Grep com offset/limit. Repetir o mesmo Read deixa passar. |
+| Saída de teste mais curta (`PreToolUse` no `Bash`) | Uma rodada de testes (pytest, npm test, mvn test, gradle, go, cargo, dotnet) devolve só as últimas 150 linhas; o código de saída continua o dos testes. Só mexe em comandos simples. |
+| Screenshots em meia escala (navegador do app) | Um screenshot pedido sem escala sai em 0,5: mais ou menos um quarto dos tokens, e cada pedido seguinte relê a imagem. Zoom e escalas explícitas ficam como estão. |
+| Avisos de contexto (`UserPromptSubmit`) | Avisa uma vez por faixa (150 mil tokens, e também 300 e 500 mil numa janela de compactação de 1 milhão) e, perto da compactação automática (80% do ponto onde o Claude Code compacta sozinho: uns 293 mil no padrão), sugere gravar o estado e dar `/clear` em vez de esperar o resumo automático, que perde detalhe. Também avisa do **cache frio**: voltar a uma conversa grande depois de mais de 1 hora reescreve o cache inteiro a 2× o preço da entrada. |
+| Ponto da compactação (`compactacao.py`) | Da versão 2.1.334 em diante, o Claude Code compacta sozinho perto de 400 mil tokens nos modelos de 1 milhão (em uns 367 mil). O plugin calcula onde a sua sessão compacta (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `/autocompact` e `autoCompactWindow`, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, a versão do Claude Code) para os avisos, a linha de status e o raio-x. Versões antigas do instalador punham `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=40`, que compactava perto de 392 mil quando o padrão era perto de 967 mil; da 2.1.334 em diante ele atrasa a compactação, e o instalador agora oferece tirar. |
+| Passagem (skill `passar-a-limpo` + hook de sessão) | Grava o estado da tarefa em `.claude/passagem.md` (até 40 linhas); depois do `/clear`, a sessão nova é avisada para ler. Troca o `/compact`, que é caro, pelo `/clear`, que é de graça. Numa sessão que só compartilha a pasta, a nota vai para a pasta de dados do plugin (`CLAUDE_PLUGIN_DATA`). |
+| Linha de status | Modelo e esforço, uso de 5 horas e da semana (com a hora em que zera), tamanho do contexto ao lado do ponto de compactação automática ("contexto 120/367 mil") e se o cache está quente. |
+| Skill `render-mais` e `raio_x.py` | Um raio-x do uso nas suas próprias transcrições: custo por tipo de token, cache reescrito inteiro e por quê, compactações, quanto cada ferramenta pesou enquanto ficou no contexto, imagens, custo do advisor, buscas longas na conversa principal, uma simulação de compactar antes, o que o próprio plugin fez e, com `--comparar`, uma comparação lado a lado com o período anterior. Termina com recomendações calculadas a partir desses números. |
+
+## Requisitos
+
+- Claude Code.
+- Python 3.9 ou mais novo (testado no 3.12 e no 3.14). Os scripts só usam a biblioteca padrão.
+- Windows: o lançador `py` (vem com o Python do python.org) e o Git Bash (vem com o Git for Windows), que é onde o
+  Claude Code roda os hooks.
+- Mac e Linux: o `python3` no `PATH`. Os hooks usam o `py` quando ele existe e, se não, o `python3`.
+
+## Instalar
+
+Na pasta `Promocao-limite` (no Mac e no Linux, use `python3` no lugar de `py -3`, aqui e nos comandos abaixo):
+
+```
+py -3 instalar.py
+```
+
+O instalador registra a pasta como marketplace de plugins em `~/.claude/settings.json`, ativa o plugin,
+oferece a linha de status (e tirar o antigo `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=40`, se uma versão anterior o pôs) e
+faz backup do `settings.json` antes. Vale a partir da próxima
+sessão (ou depois de `/reload-plugins`). Para desfazer: `py -3 instalar.py --remover`.
+
+Com a CLI `claude`, o caminho oficial também funciona:
+
+```
+claude plugin marketplace add "<caminho da pasta Promocao-limite>"
+claude plugin install promocao-limite@promocao-limite
+```
+
+## Raio-x do uso
+
+```
+py -3 plugins/promocao-limite/scripts/raio_x.py --dias 7 --comparar
+```
+
+Ou pergunte ao Claude "por que meu limite acaba tão rápido?": a skill `render-mais` roda o raio-x e resume.
+
+## Ajustes
+
+| Variável de ambiente | Padrão | O que muda |
+|---|---|---|
+| `PROMOCAO_LEITURA_MAX_LINHAS` | 1200 | Linhas acima das quais a leitura do arquivo inteiro é segurada |
+| `PROMOCAO_LEITURA_MAX_KB` | 120 | O mesmo, em KB |
+| `PROMOCAO_TESTES_LINHAS` | 150 | Linhas que ficam da saída dos testes |
+| `PROMOCAO_SCREENSHOT_ESCALA` | 0.5 | Escala do screenshot do navegador do app (1 desliga) |
+| `PROMOCAO_CACHE_MIN` | 60 | Minutos depois dos quais vale o aviso de cache frio |
+
+## Testes
+
+```
+py -3 tests/teste_plugin.py
+```
+
+São 165 verificações: os manifestos, cada hook com entrada de exemplo e com entrada malformada (nenhum hook pode
+mostrar erro), cada hook rodando pelo shell com o `py` e só com o `python3` (como no Mac e no Linux), a linha de
+status, o raio-x em transcrições reais e sintéticas, e o instalador num `settings.json` de
+teste.
+
+A bateria também roda no GitHub Actions, num Linux, num Mac e num Windows (e no Python 3.9 no Linux), a cada envio
+e pull request: [`.github/workflows/testes.yml`](.github/workflows/testes.yml).
+
+## Licença
+
+Todos os direitos reservados. O código está publicado só para consulta; usar, copiar, modificar ou vender exige
+autorização por escrito do autor. Veja o [LICENSE](LICENSE).
+
+## Autor
+
+João Augusto.

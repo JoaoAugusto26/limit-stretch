@@ -1,0 +1,80 @@
+# regras.py - hook SessionStart: poe no comeco da sessao as preferencias de economia (umas 300 palavras, lidas do
+# cache a cada pedido). Roda de novo depois de /clear e /compact, porque o contexto antigo some.
+# Depois de /clear (ou numa sessao nova), se a pasta tem uma passagem recente (.claude/passagem.md, escrita pela
+# skill passar-a-limpo), avisa a sessao para le-la: e o que deixa trocar o /compact (pedido caro) pelo /clear.
+# Numa sessao aberta por outra, que so compartilha a pasta, o .claude dela e protegido: a skill grava a passagem na
+# pasta de dados do plugin (CLAUDE_PLUGIN_DATA/passagens), com a primeira linha "Pasta: <caminho>". Vale a mais recente.
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+VALIDADE_PASSAGEM = 48 * 3600  # segundos. De 28/11 a 05/12, 4 das 14 pausas de mais de 1 h passaram de 12 h, e
+# so 2 de 48 h (as duas de mais de 3 dias)
+
+REGRAS = """O usuário instalou o plugin promocao-limite para o limite de uso do Claude render mais. O modelo e o esforço continuam como ele escolheu; o objetivo é cortar o desperdício em volta. Preferências dele:
+- Cada ida e volta de ferramenta reenvia a conversa inteira. Chamadas que não dependem uma da outra vão juntas numa mensagem só, e várias consultas ao mesmo sistema vão num script ou comando só.
+- Ler só o necessário: Grep e Glob antes de Read; arquivo grande com offset e limit; saída de comando com head, tail ou grep. Arquivo ou JSON inteiro não entra no contexto sem motivo.
+- Busca ampla (mais de 3 arquivos), log longo ou documentação vão para o subagente promocao-limite:explorador (Haiku), que devolve só o resumo.
+- Tarefa mecânica e bem definida (renomear em lote, gerar arquivos repetitivos, aplicar o mesmo ajuste em vários lugares) vai para o subagente promocao-limite:operario (Sonnet).
+- Texto em vez de imagem: screenshot só quando o visual é o assunto.
+- No meio de uma tarefa, trocar de modelo, ligar fast mode ou ligar e desligar servidor MCP invalida o cache e faz reler tudo. Mudar o esforço no Opus 5.5 não invalida.
+- O advisor manda a conversa inteira, sem cache, para um modelo mais caro: cada chamada custa como uns 20 pedidos comuns, e mais quanto maior a conversa. Chame-o quando as instruções pedirem, de preferência cedo, com a conversa ainda pequena; numa conversa grande, evite chamadas repetidas.
+- Respostas diretas, sem repetir o que já foi dito e sem colar arquivos inteiros.
+- Quando o assunto mudar, sugerir /clear (é de graça). Para seguir na mesma tarefa com o contexto limpo, a skill promocao-limite:passar-a-limpo grava a passagem e o /clear substitui o /compact.
+- Testes: primeiro só os do que mudou; a bateria inteira no fim."""
+
+# JSON so em ASCII (os acentos viram á): sai certo em qualquer codificacao do console do Windows.
+
+
+def mesma_pasta(a, b):
+    return os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
+
+
+def passagens(cwd):
+    """As passagens desta pasta: a de .claude/ e as da pasta de dados do plugin que dizem ser dela."""
+    achadas = [Path(cwd) / ".claude" / "passagem.md"]
+    dados = os.environ.get("CLAUDE_PLUGIN_DATA")
+    if not dados:
+        return achadas
+    try:
+        arquivos = list((Path(dados) / "passagens").glob("*.md"))
+    except OSError:
+        return achadas
+    for arq in arquivos:
+        try:
+            with open(arq, encoding="utf-8", errors="replace") as f:
+                primeira = f.readline().strip()
+        except OSError:
+            continue
+        if primeira.startswith("Pasta:") and mesma_pasta(primeira[6:].strip().strip("`'\""), cwd):
+            achadas.append(arq)
+    return achadas
+
+
+def aviso_passagem():
+    try:
+        d = json.loads(sys.stdin.buffer.read().decode("utf-8", errors="replace") or "{}")
+    except ValueError:
+        return ""
+    if not isinstance(d, dict) or d.get("source") not in ("clear", "startup") or not isinstance(d.get("cwd"), str) or not d["cwd"]:
+        return ""
+    idades = []
+    for arq in passagens(d["cwd"]):
+        try:
+            idades.append((time.time() - arq.stat().st_mtime, arq))
+        except OSError:
+            pass
+    if not idades or min(idades)[0] > VALIDADE_PASSAGEM:
+        return ""
+    idade, arq = min(idades)
+    quando = f"{int(idade // 60)} min" if idade < 5400 else f"{idade / 3600:.0f} h"
+    return (f"\n\nPassagem de trabalho: uma sessão anterior gravou o estado em {arq} há {quando}. "
+            "Se o pedido for continuar, leia esse arquivo antes de qualquer outra coisa e siga do próximo passo "
+            "dele, sem reler o projeto inteiro.")
+
+
+print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
+                                         "additionalContext": REGRAS + aviso_passagem()}}))
+sys.exit(0)

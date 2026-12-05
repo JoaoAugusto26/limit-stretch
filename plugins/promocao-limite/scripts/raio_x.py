@@ -1,0 +1,704 @@
+# raio_x.py - para onde foi o uso: le as conversas salvas do Claude Code e mostra os tokens relidos, as sessoes mais
+# caras, os maiores resultados de ferramenta, as imagens e os pedidos por modelo, com recomendacoes.
+# Tambem estima o peso de cada tipo de token pelo preco da API (cache lido, cache escrito, saida), conta as vezes que
+# o cache foi reescrito inteiro (e por que) e simula quanto compactar mais cedo teria economizado.
+# Uso: py -3 raio_x.py [--dias 7] [--projeto TRECHO_DO_NOME]      So le; nao muda nada.
+# (No Mac e no Linux, python3 no lugar de py -3.)
+import argparse
+import datetime
+import json
+import os
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import compactacao  # noqa: E402  (fica nesta pasta)
+
+PROJETOS = Path(os.environ["PROMOCAO_PROJETOS"]) if os.environ.get("PROMOCAO_PROJETOS") else Path.home() / ".claude" / "projects"  # a variavel e para os testes
+
+# Preco da API em US$ por milhao de tokens: (entrada, saida, cache lido). Escrever no cache custa 1,25x a entrada
+# (validade de 5 min) ou 2x (1 h). O plano nao publica a conta do limite; o preco e a melhor aproximacao que ha.
+# Fonte: tabela de modelos e prompt caching da documentacao da API (nov/2026). Os mais longos primeiro (opus-5-5
+# antes de opus-5). O cache lido do Haiku 5.5 nao esta na tabela: uso 0,1x a entrada.
+PRECOS = [("fable-5", (8.0, 40.0, 0.20)), ("opus-5-5", (4.0, 20.0, 0.20)), ("opus-5", (5.0, 25.0, 0.50)),
+          ("opus-4", (5.0, 25.0, 0.50)), ("sonnet-5-5", (2.0, 10.0, 0.10)), ("sonnet", (3.0, 15.0, 0.30)),
+          ("haiku-5-5", (0.10, 0.50, 0.01)), ("haiku", (1.0, 5.0, 0.10))]
+REESCRITA = 40_000   # escrita de cache acima disto num pedido so: o cache foi reescrito inteiro, nao so a parte nova
+RESUMO = 30_000      # o que a compactacao deixa alem do piso (postTokens: mediana de 29 mil em 15, medido em 05/12)
+TETOS = (400_000, 300_000, 200_000)
+PEQUENO = 2_000      # resultado de ferramenta abaixo disto (tokens, em media) ja e curto: encurtar nao compensa
+# O que os hooks do plugin deixam na transcricao: uma linha "attachment" do tipo hook_... com o texto que puseram
+# no contexto (SessionStart e UserPromptSubmit). O trecho sem acento vale tambem no stdout em JSON ASCII.
+MARCAS_PLUGIN = (("regras", "promocao-limite para o limite"), ("passagem", "Passagem de trabalho: uma sess"),
+                 ("faixa", "O contexto desta sess"), ("cache frio", "O cache da conversa expirou"),
+                 ("testes", "set -o pipefail; ( "),  # o encurtar_testes: o updatedInput fica no stdout do PreToolUse
+                 ("perto", "perto da compacta"))  # aviso de compactacao proxima (tambem conta como faixa)
+# Busca na conversa principal: pedido em que todas as chamadas de ferramenta so leem. Sequencia de CORRIDA ou mais
+# deles seguidos e o que o subagente explorador faria com o contexto pequeno.
+LEITURA = {"Read", "Grep", "Glob", "WebFetch", "WebSearch"}
+MCP_LEITURA = re.compile(r"^mcp__.+__(get_|list_|.*(read|grep|search|find|query|fetch))", re.I)
+BASH_LEITURA = re.compile(r"^\s*(cat|head|tail|sed -n|grep|rg|ls|wc|git (log|show|diff|status))\b")
+CORRIDA = 4
+SEGURADA = "Lido inteiro, ele fica no contexto"  # o guarda_leitura negou o Read: vira um tool_result com is_error
+
+
+def preco(modelo):
+    for chave, p in PRECOS:
+        if chave in modelo:
+            return p
+    return PRECOS[1][1]  # modelo desconhecido: conta como Opus 5.5
+
+
+def custo(p):
+    """Custo estimado de um pedido (dicionario de analisar) em US$, separado por tipo."""
+    ent, sai, lido = preco(p["modelo"])
+    resto = max(0, p["cw"] - p["w1h"] - p["w5m"])
+    return {"cache lido": p["cr"] * lido / 1e6,
+            "cache escrito": (p["w1h"] * 2 + (p["w5m"] + resto) * 1.25) * ent / 1e6,
+            "entrada sem cache": p["inp"] * ent / 1e6,
+            "saída": p["saida"] * sai / 1e6,
+            "advisor": sum(custo_outro(*o) for o in p.get("outros") or [])}
+
+
+def custo_outro(modelo, inp, cr, saida):
+    """Custo de uma iteracao de outro modelo dentro da resposta (o advisor), que o topo do "usage" nao soma."""
+    ent, sai, lido = preco(modelo)
+    return (inp * ent + cr * lido + saida * sai) / 1e6
+
+
+def iteracoes(u):
+    """(contexto da ultima leitura do modelo principal, quantas leituras ele fez, iteracoes de outros modelos). Numa
+    resposta que chama o advisor, o topo do "usage" soma as leituras do principal (28/11: 219 mil para um contexto de
+    112 mil) e deixa de fora a do advisor, que le a conversa inteira sem cache, no modelo dele."""
+    its = u.get("iterations")
+    its = [i for i in its if isinstance(i, dict)] if isinstance(its, list) else []
+    principal = [i for i in its if i.get("type") == "message"]
+    n = lambda i, c: int(i.get(c) or 0)
+    try:
+        fim = (sum(n(principal[-1], c) for c in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+               if principal else None)
+        outros = [(str(i.get("model") or "?"), n(i, "input_tokens"), n(i, "cache_read_input_tokens"), n(i, "output_tokens"))
+                  for i in its if i.get("type") != "message"]
+    except (TypeError, ValueError):
+        return None, 1, []
+    return fim, max(1, len(principal)), outros
+
+
+def tamanho_resultado(conteudo):
+    """Caracteres de texto e numero de imagens num resultado de ferramenta."""
+    if isinstance(conteudo, str):
+        return len(conteudo), 0
+    chars = imgs = 0
+    for c in conteudo or []:
+        if isinstance(c, dict):
+            if c.get("type") == "image":
+                imgs += 1
+            else:
+                chars += len(c.get("text") or "")
+    return chars, imgs
+
+
+def hora(d):
+    """Hora da linha (sempre com fuso; sem fuso conta como UTC) ou None."""
+    try:
+        t = datetime.datetime.fromisoformat(str(d.get("timestamp")).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)
+
+
+def eh_mensagem_do_usuario(d, conteudo):
+    if d.get("isMeta") or d.get("isCompactSummary"):
+        return False
+    if isinstance(conteudo, str):
+        return bool(conteudo.strip())
+    if isinstance(conteudo, list):
+        tipos = {c.get("type") for c in conteudo if isinstance(c, dict)}
+        return "text" in tipos and "tool_result" not in tipos
+    return False
+
+
+def so_leitura(nome, entrada):
+    """A chamada so le (busca, leitura de arquivo, consulta)?"""
+    nome = str(nome or "")
+    if nome in LEITURA or MCP_LEITURA.match(nome):
+        return True
+    return nome == "Bash" and isinstance(entrada, dict) and bool(BASH_LEITURA.match(str(entrada.get("command") or "")))
+
+
+def analisar(arquivo, validade_cache=60, desde=None, ate=None):
+    """Le uma transcricao. Devolve (pedidos, resultados, imagens, extra): pedidos e message.id -> dicionario com
+    ctx, saida, modelo, cr, cw, w1h, w5m, inp (na ordem da conversa); extra tem as mensagens do usuario e as
+    reescritas do cache, cada uma com (tokens, causa). Com desde (hora com fuso), so conta as linhas a partir dela:
+    uma conversa aberta ha meses tem o arquivo alterado hoje, mas os pedidos antigos nao sao do periodo. Linha sem
+    hora fica com a hora da anterior."""
+    t_linha = None
+    pedidos = {}
+    nomes = {}              # tool_use_id -> nome da ferramenta
+    resultados = []         # (tokens aprox, ferramenta)
+    imagens = 0
+    extra = {"mensagens": 0, "reescritas": [], "compactacoes": [], "imagens_por": Counter(), "permanencia": Counter(),
+             "inteira": True, "plugin": Counter(), "busca": []}
+    ultimo_t = ultimo_modelo = None
+    limite_desde = compactou_desde = False
+    # Permanencia: cada resultado e relido em todos os pedidos seguintes, ate a compactacao ou o fim da conversa.
+    vistos = ultimo_ctx = 0  # pedidos contados ate aqui; contexto do pedido anterior
+    abertos = []             # (tokens, ferramenta, pedidos vistos quando o resultado chegou)
+    hooks = Counter()        # (marca do plugin, tipo da linha attachment) -> vezes
+    ordem, so_le = [], {}    # pedidos (ids) e mensagens do usuario (None) na ordem; id -> cada chamada so le?
+
+    def fechar():
+        for tokens, nome, inicio in abertos:
+            if vistos > inicio:
+                extra["permanencia"][nome] += tokens * (vistos - inicio)
+        abertos.clear()
+    for linha in arquivo.open(encoding="utf-8", errors="replace"):
+        if not any(m in linha for m in ('"usage"', '"tool_result"', '"tool_use"', '"user"', "compact_boundary", "rate_limit", '"hook_')):
+            continue
+        try:
+            d = json.loads(linha)
+        except ValueError:
+            continue
+        if not isinstance(d, dict):
+            continue
+        t_linha = hora(d) or t_linha
+        if desde and t_linha and t_linha < desde:
+            extra["inteira"] = False  # a conversa comecou antes do periodo
+            continue
+        if ate and t_linha and t_linha >= ate:  # as linhas vem em ordem: daqui em diante e depois do periodo
+            break
+        if d.get("type") == "attachment":  # o que um hook pos no contexto
+            a = d.get("attachment")
+            if isinstance(a, dict) and str(a.get("type")).startswith("hook"):
+                texto = str(a.get("content")) + str(a.get("stdout"))
+                hooks.update((nome, a.get("type")) for nome, marca in MARCAS_PLUGIN if marca in texto)
+                if "PreToolUse:mcp__" in str(a.get("hookName")) and "updatedInput" in texto and '"scale"' in texto:
+                    hooks[("screenshot", a.get("type"))] += 1  # o screenshot_menor pos a escala no screenshot
+            continue
+        if d.get("subtype") == "compact_boundary":
+            compactou_desde = True
+            fechar()
+            m = d.get("compactMetadata")
+            if isinstance(m, dict):  # "precomputed": resumo feito enquanto o usuario estava fora (idleCompaction)
+                try:
+                    antes = int(m.get("preTokens") or 0)
+                except (TypeError, ValueError):
+                    antes = 0
+                tipo = "ociosa" if m.get("precomputed") else "pedida" if m.get("trigger") == "manual" else "por tamanho"
+                extra["compactacoes"].append((tipo, antes, hora(d)))
+            continue
+        if d.get("error") == "rate_limit":
+            limite_desde = True
+        msg = d.get("message") or {}
+        conteudo = msg.get("content")
+        if d.get("type") == "assistant":
+            u = msg.get("usage") or {}
+            modelo = msg.get("model") or "?"
+            if u and msg.get("id") and not modelo.startswith("<"):  # "<synthetic>": mensagem montada pelo Claude Code
+                cc = u.get("cache_creation") or {}
+                p: dict = {k: int(u.get(c) or 0) for k, c in (("inp", "input_tokens"), ("cr", "cache_read_input_tokens"),
+                                                         ("cw", "cache_creation_input_tokens"), ("saida", "output_tokens"))}
+                p.update(w1h=int(cc.get("ephemeral_1h_input_tokens") or 0), w5m=int(cc.get("ephemeral_5m_input_tokens") or 0),
+                         modelo=modelo, t=t_linha)
+                p["ctx"] = p["inp"] + p["cr"] + p["cw"]
+                fim, leituras, p["outros"] = iteracoes(u)
+                p["fim"] = fim if fim else p["ctx"]  # tamanho do contexto no fim da resposta
+                novo = msg["id"] not in pedidos
+                pedidos[msg["id"]] = p
+                if novo:
+                    ordem.append(msg["id"])
+                if novo and p["ctx"]:
+                    if p["fim"] < ultimo_ctx * 0.6:  # o contexto caiu sem a marca de compactacao: os resultados sairam
+                        fechar()
+                    vistos += leituras  # com o advisor no meio, o principal releu tudo duas vezes
+                    ultimo_ctx = p["fim"]
+                    t = hora(d)
+                    if ultimo_t is not None and p["cw"] >= REESCRITA:
+                        parado = (t - ultimo_t).total_seconds() / 60 if t else 0
+                        causa = ("volta do limite de uso" if limite_desde else
+                                 "pausa longa" if parado > validade_cache else
+                                 "compactação" if compactou_desde else
+                                 "troca de modelo" if modelo != ultimo_modelo else "outra")
+                        extra["reescritas"].append((p["cw"], causa, p))
+                    ultimo_t, ultimo_modelo = t or ultimo_t, modelo
+                    limite_desde = compactou_desde = False
+            for c in conteudo if isinstance(conteudo, list) else []:
+                if isinstance(c, dict) and c.get("type") == "tool_use":
+                    nomes[c.get("id")] = c.get("name") or "?"
+                    if msg.get("id"):
+                        so_le.setdefault(msg["id"], []).append(so_leitura(c.get("name"), c.get("input")))
+        elif d.get("type") == "user":
+            if eh_mensagem_do_usuario(d, conteudo):
+                extra["mensagens"] += 1
+                ordem.append(None)
+            for c in conteudo if isinstance(conteudo, list) else []:
+                if isinstance(c, dict) and c.get("type") == "tool_result":
+                    chars, imgs = tamanho_resultado(c.get("content"))
+                    imagens += imgs
+                    nome = nomes.get(c.get("tool_use_id"), "?")
+                    if imgs:
+                        extra["imagens_por"][nome] += imgs
+                    if nome == "Read" and c.get("is_error") and SEGURADA in str(c.get("content")):
+                        extra["plugin"]["segurada"] += 1
+                    resultados.append((chars // 4 + imgs * 1500, nome))
+                    abertos.append((chars // 4 + imgs * 1500, nome, vistos))
+    fechar()
+    corrida = []  # pedidos so de leitura seguidos; mensagem do usuario, resposta sem ferramenta ou escrita cortam
+    for mid in ordem + [None]:
+        if mid is not None and so_le.get(mid) and all(so_le[mid]) and mid in pedidos:
+            corrida.append(mid)
+            continue
+        if len(corrida) >= CORRIDA:
+            extra["busca"].append((len(corrida), sum(pedidos[m]["ctx"] for m in corrida)))
+        corrida = []
+    # O SessionStart grava o mesmo texto em duas linhas (hook_success e hook_additional_context, medido em 05/12):
+    # cada marca vale o maior numero entre os tipos, que continua certo numa versao que grave uma linha so.
+    for nome in {m for m, _ in hooks}:
+        extra["plugin"][nome] += max(n for (m, _), n in hooks.items() if m == nome)
+    return pedidos, resultados, imagens, extra
+
+
+def simular(pedidos, teto, piso=None):
+    """Refaz a sessao como se compactasse ao passar do teto: o contexto cresce igual, mas ao passar do teto volta ao
+    piso + resumo. Devolve (custo real, custo simulado) em US$, contando o cache lido e o custo de cada compactacao
+    (le o contexto, escreve o resumo e reescreve o cache). Otimista: nao conta as releituras depois de compactar."""
+    seq = [p.get("fim") or p["ctx"] for p in pedidos.values() if p["ctx"]]  # tamanho, sem a leitura dobrada do advisor
+    if not seq:
+        return 0.0, 0.0
+    modelo = Counter(p["modelo"] for p in pedidos.values() if p["ctx"]).most_common(1)[0][0]
+    ent, sai, lido = preco(modelo)
+    piso = piso or min(seq)
+    real = sum(seq) * lido / 1e6
+    s, anterior, sim = seq[0], seq[0], 0.0
+    for ctx in seq:
+        passo = ctx - anterior
+        anterior = ctx
+        s = min(s, ctx) if passo < 0 else s + passo  # compactou ou limpou de verdade: a simulacao acompanha
+        if s > teto:
+            sim += (s * lido + RESUMO * sai + (piso + RESUMO) * 2 * ent) / 1e6
+            s = piso + RESUMO
+        sim += s * lido / 1e6
+    return real, sim
+
+
+def ajuste_compactacao():
+    """CLAUDE_AUTOCOMPACT_PCT_OVERRIDE do ambiente ou do "env" do settings.json do usuario (1 a 100); None se nao tiver."""
+    valor = os.environ.get("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE")
+    if not valor:
+        try:
+            valor = (json.loads((PROJETOS.parent / "settings.json").read_text(encoding="utf-8-sig")).get("env") or {}).get(
+                "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE")
+        except (OSError, ValueError, AttributeError):
+            valor = None
+    try:
+        v = int(str(valor).strip())
+    except (TypeError, ValueError):
+        return None
+    return v if 1 <= v <= 100 else None
+
+
+def mil(n):
+    """Quantidade de tokens por extenso: "10,6 bilhões de tokens", "497 mil tokens"."""
+    if n >= 1_000_000_000:
+        return f"{n / 1_000_000_000:.1f} bilhões de tokens".replace(".", ",")
+    if n >= 1_000_000:
+        return f"{n / 1_000_000:.1f} milhões de tokens".replace(".", ",")
+    return f"{n / 1000:.0f} mil tokens"
+
+
+def pct(parte, todo):
+    return f"{parte * 100 / todo:.0f}%" if todo else "0%"
+
+
+def fontes(imagens_por):
+    """As tres ferramentas que mais trouxeram imagens: "21 de arquivo lido com Read, 1 de mcp__...__computer"."""
+    return ", ".join(f"{n} de {'arquivo lido com Read' if nome == 'Read' else nome}" for nome, n in imagens_por.most_common(3))
+
+
+def conselho_imagens(imagens_por):
+    """Um conselho para cada origem das imagens, da que mais trouxe para a que menos trouxe."""
+    grupos = Counter()
+    for nome, n in imagens_por.items():
+        grupos["disco" if nome == "Read" else
+               "navegador" if nome.startswith(("mcp__Claude_Browser__", "mcp__claude-in-chrome__")) else
+               "computador" if nome.startswith("mcp__computer-use__") else
+               "mcp" if nome.startswith("mcp__") else "outra"] += n
+    textos = {
+        "disco": "Imagem do disco: leia só as que importam e, se o detalhe não for o assunto, reduza antes (quadro de "
+                 "vídeo com uns 768 px de largura basta).",
+        "navegador": "Navegador: prefira o texto da página a screenshots.",
+        "computador": "Computer use: a tela só para o que não tem outro caminho; app com MCP próprio ou página web "
+                      "sai mais barato por texto.",
+        "mcp": "Captura de tela de outro MCP: só quando o visual é o assunto; posição, tamanho e texto costumam dar "
+               "para conferir por código ou pelo texto que a ferramenta devolve.",
+    }
+    total = sum(grupos.values())
+    # No maximo duas origens: a que mais trouxe e a segunda se tiver 10% das imagens. Conselho para quem quase nao
+    # trouxe nada so alonga a recomendacao.
+    com_conselho = [(g, n) for g, n in grupos.most_common() if g in textos]
+    escolhidos = com_conselho[:1] + [(g, n) for g, n in com_conselho[1:2] if n * 10 >= total]
+    return " ".join(textos[g] for g, _ in escolhidos)
+
+
+def resumo_periodo(arquivos, desde, ate):
+    """Os numeros principais das conversas principais entre desde e ate, para comparar com outro periodo."""
+    r = Counter()
+    for f in arquivos:
+        pedidos, _, _, extra = analisar(f, desde=desde, ate=ate)
+        r["mensagens"] += extra["mensagens"]
+        r["reescrito"] += sum(custo(q)["cache escrito"] for _, _, q in extra["reescritas"])
+        for q in pedidos.values():
+            c = custo(q)
+            r["pedidos"] += 1
+            r["ctx"] += q["ctx"]
+            r["custo"] += sum(c.values())
+            r["advisor"] += c["advisor"]
+    return r
+
+
+def variacao(antes, agora):
+    return "—" if not antes else f"{(agora - antes) * 100 / antes:+.0f}%".replace("-", "−")
+
+
+def principal():
+    reconf = getattr(sys.stdout, "reconfigure", None)  # so o TextIOWrapper tem; sem ele, segue como esta
+    if reconf:
+        reconf(encoding="utf-8")
+    p = argparse.ArgumentParser(description="Raio-x do consumo do Claude Code.")
+    p.add_argument("--dias", type=int, default=7)
+    p.add_argument("--projeto", help="só as pastas de conversa cujo nome contém este trecho")
+    p.add_argument("--comparar", action="store_true", help="compara com o período de mesmo tamanho logo antes")
+    a = p.parse_args()
+    limite = datetime.datetime.now().timestamp() - a.dias * 86400
+    desde = datetime.datetime.fromtimestamp(limite, tz=datetime.timezone.utc)  # pedidos antigos de arquivo novo ficam fora
+    arquivos = [f for f in PROJETOS.glob("*/*.jsonl") if f.stat().st_mtime >= limite
+                and (not a.projeto or a.projeto.lower() in f.parent.name.lower())]
+    if not arquivos:
+        print(f"Nenhuma conversa nos últimos {a.dias} dias.")
+        return 0
+    sessoes, maiores, por_ferramenta, por_modelo = [], [], Counter(), Counter()
+    total_ctx = total_saida = total_pedidos = total_imgs = mensagens = piso_total = 0
+    gasto, reescritas, causas = Counter(), [], Counter()
+    compactacoes = {"por tamanho": [], "ociosa": [], "pedida": []}
+    imagens_por, permanencia, chamadas, plugin = Counter(), Counter(), Counter(), Counter()
+    busca = [0, 0, 0]  # sequencias de pedidos so de leitura nas conversas principais, pedidos, contexto relido
+    adv = {"n": 0, "entrada": 0, "sessoes": set(), "modelo": Counter()}  # advisor e outros modelos no meio da resposta
+
+    def conta_outros(pedidos, sessao):
+        for q in pedidos.values():
+            for modelo, inp, cr, _ in q["outros"]:
+                adv["n"] += 1
+                adv["entrada"] += inp + cr
+                adv["sessoes"].add(sessao)
+                adv["modelo"][modelo.replace("claude-", "")] += 1
+    sim_real, sim_teto = 0.0, {t: 0.0 for t in TETOS}
+    pisos = []  # (menor contexto, pedidos, a sessao comecou dentro do periodo)
+    tempos = []  # (hora, tamanho do contexto) de cada pedido das conversas principais
+    for f in arquivos:
+        pedidos, resultados, imgs, extra = analisar(f, desde=desde)
+        if not pedidos:
+            continue
+        ctxs = [q["ctx"] for q in pedidos.values()]
+        maior = max(q["fim"] for q in pedidos.values())
+        conta_outros(pedidos, f.stem)
+        saida = sum(q["saida"] for q in pedidos.values())
+        for q in pedidos.values():
+            por_modelo[q["modelo"].replace("claude-", "")] += 1
+            gasto.update(custo(q))
+            if q["t"] and q["ctx"]:
+                tempos.append((q["t"], q["fim"]))
+        for tokens, causa, q in extra["reescritas"]:
+            reescritas.append((tokens, causa))
+            causas[causa] += custo(q)["cache escrito"]
+        mensagens += extra["mensagens"]
+        for tipo, antes, quando in extra["compactacoes"]:
+            compactacoes[tipo].append((antes, quando))
+        imagens_por.update(extra["imagens_por"])
+        permanencia.update(extra["permanencia"])
+        plugin.update(extra["plugin"])
+        for n, c in extra["busca"]:
+            busca[0], busca[1], busca[2] = busca[0] + 1, busca[1] + n, busca[2] + c
+        pisos.append((min([c for c in ctxs if c] or [0]), len(ctxs), extra["inteira"], pedidos))
+        total_ctx += sum(ctxs)
+        total_saida += saida
+        total_pedidos += len(pedidos)
+        total_imgs += imgs
+        sessoes.append((sum(ctxs), len(pedidos), sum(ctxs) // len(pedidos), maior, f.parent.name, f.stem[:8]))
+        for tokens, nome in resultados:
+            por_ferramenta[nome] += tokens
+            chamadas[nome] += 1
+            maiores.append((tokens, nome, f.parent.name))
+    # Piso: o menor contexto de uma sessao que comecou no periodo. Numa que comecou antes, o menor contexto do periodo
+    # pode ser bem maior que o piso (o comeco ficou de fora): ela usa no maximo a mediana das que comecaram no periodo.
+    inteiras = sorted(m for m, _, inteira, _ in pisos if inteira and m)
+    ref = inteiras[len(inteiras) // 2] if inteiras else None
+    piso_total = 0
+    for m, n, inteira, pedidos in pisos:
+        piso = m if inteira or ref is None else min(m, ref)
+        piso_total += piso * n
+        for teto in TETOS:  # a simulacao volta ao piso corrigido (e nao ao menor contexto do periodo)
+            sim_teto[teto] += simular(pedidos, teto, piso)[1]
+        sim_real += simular(pedidos, TETOS[0], piso)[0]
+    # Subagentes: cada um tem a sua transcricao em <projeto>/<sessao>/subagents/*.jsonl (fora do glob acima)
+    sub = {"arquivos": 0, "pedidos": 0, "ctx": 0, "saida": 0, "sessoes": set(), "modelo": Counter(), "gasto": 0.0,
+           "imagens": 0, "imagens_por": Counter()}
+    for f in PROJETOS.glob("*/*/subagents/*.jsonl"):
+        if f.stat().st_mtime < limite or (a.projeto and a.projeto.lower() not in f.parent.parent.parent.name.lower()):
+            continue
+        pedidos, _, imgs, extra = analisar(f, validade_cache=5, desde=desde)
+        if not pedidos:
+            continue
+        sub["imagens"] += imgs
+        sub["imagens_por"].update(extra["imagens_por"])
+        plugin.update(extra["plugin"])
+        sub["arquivos"] += 1
+        sub["sessoes"].add(f.parent.parent.name)
+        sub["pedidos"] += len(pedidos)
+        sub["ctx"] += sum(q["ctx"] for q in pedidos.values())
+        sub["saida"] += sum(q["saida"] for q in pedidos.values())
+        for q in pedidos.values():
+            sub["modelo"][q["modelo"].replace("claude-", "")] += 1
+            sub["gasto"] += sum(custo(q).values())
+    if not total_pedidos:
+        print("As conversas do período não têm pedidos com contagem de tokens.")
+        return 0
+    media = total_ctx // total_pedidos
+    print(f"# Raio-x do consumo: últimos {a.dias} dias\n")
+    print(f"{len(sessoes)} sessões, {total_pedidos} pedidos ao modelo.")
+    print(f"- **Contexto relido:** {mil(total_ctx)} no total, média de {mil(media)} por pedido. É o que mais pesa.")
+    print(f"- **Saída gerada** (texto, chamadas e pensamento): {mil(total_saida)}.")
+    print(f"- **Imagens** nos resultados de ferramenta: {total_imgs}"
+          + (f" (mais {sub['imagens']} nos subagentes)." if sub["imagens"] else "."))
+    com_modelo = max(1, sum(por_modelo.values()))
+    print("- **Pedidos por modelo:** " + ", ".join(f"{m} {n * 100 // com_modelo}%" for m, n in por_modelo.most_common(4)))
+    if mensagens:
+        print(f"- **Pedidos por mensagem sua:** {total_pedidos / mensagens:.0f} ({mensagens} mensagens). Cada ida e "
+              "volta de ferramenta é um pedido que relê o contexto.")
+    if busca[0]:
+        print(f"- **Busca na conversa principal:** {busca[0]} sequência(s) de {CORRIDA} ou mais pedidos só de leitura "
+              f"(Read, Grep, comandos e consultas que só leem), {busca[1]} pedidos, {pct(busca[2], total_ctx)} do "
+              "contexto relido.")
+    total_gasto = sum(gasto.values())
+    if total_gasto:
+        print("\n## Peso de cada tipo de token (estimativa pelo preço da API)\n")
+        print("- " + " · ".join(f"{tipo}: {pct(v, total_gasto)}" for tipo, v in gasto.most_common() if v))
+        if piso_total:
+            print(f"- **Piso fixo** (sistema, ferramentas, skills, CLAUDE.md): uns {mil(piso_total // total_pedidos)} "
+                  f"por pedido, {pct(piso_total, total_ctx)} do contexto relido.")
+        if reescritas:
+            n = Counter(c for _, c in reescritas)
+            print(f"- **Cache reescrito inteiro** {len(reescritas)} vezes ({mil(sum(t for t, _ in reescritas))}, "
+                  f"{pct(sum(causas.values()), total_gasto)} do custo): "
+                  + ", ".join(f"{q} na {c}" if c.startswith("volta") else f"{q} por {c}" if c != "outra" else f"{q} outras"
+                              for c, q in n.most_common()) + ".")
+        if adv["n"]:
+            print(f"- **Advisor** (outro modelo chamado no meio da resposta): {adv['n']} chamadas em {len(adv['sessoes'])} "
+                  f"sessão(ões), {pct(gasto['advisor'], total_gasto)} do custo das conversas principais. Cada chamada lê a "
+                  f"conversa inteira sem cache (média de {mil(adv['entrada'] // adv['n'])}), no modelo dele ("
+                  + ", ".join(f"{q} no {m}" for m, q in adv["modelo"].most_common(2)) + ").")
+    ajuste = ajuste_compactacao()
+    # Onde compacta hoje, pelas regras do compactacao.py (com o ajuste do settings.json, se o ambiente nao tiver)
+    ponto_hoje = compactacao.ponto(env=dict(os.environ, **({"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": str(ajuste)} if ajuste else {})),
+                                   usuario=PROJETOS.parent / "settings.json")
+    if any(compactacoes.values()) or ajuste:
+        print("\n## Compactações\n")
+        nomes = {"por tamanho": "Automáticas, por tamanho", "ociosa": "Na volta de uma pausa (resumo feito enquanto você "
+                 "estava fora)", "pedida": "Pedidas (/compact)"}
+        for tipo, lista in compactacoes.items():
+            validos = sorted(t for t, _ in lista if t)  # sem o tamanho no metadado, conta mas fica fora da mediana
+            if lista:
+                print(f"- **{nomes[tipo]}:** {len(lista)}" + (f", com o contexto em {mil(validos[len(validos) // 2])} "
+                                                             "(mediana)" if validos else "") + ".")
+        if ajuste:
+            # Com o ajuste, as compactacoes por tamanho ficaram em util x pct (392 a 396 mil com 40%)
+            ponto = ponto_hoje
+            tam = compactacoes["por tamanho"]
+            acima = [t for t, _ in tam if t > ponto * 1.15]
+            datadas = [(q, t) for t, q in tam if t and q]
+            # O ajuste comeca a valer na primeira compactacao no ponto: separa o antes e o depois dela
+            no_ponto = [q for q, t in datadas if t <= ponto * 1.15]
+            inicio = min(no_ponto) if no_ponto else None
+            txt = f"- **Ajuste:** CLAUDE_AUTOCOMPACT_PCT_OVERRIDE={ajuste}, para compactar perto de {mil(ponto)} numa janela de 1 milhão."
+            if ponto > compactacao.PONTO_AUTO:
+                txt += (f" Da versão 2.1.334 em diante, o Claude Code já compacta perto de {mil(compactacao.PONTO_AUTO)} sem "
+                        "ajuste; com ele, a janela volta a 1 milhão e a compactação vem depois.")
+            if inicio:
+                depois = [t for q, t in datadas if q >= inicio]
+                antes = sorted(t for q, t in datadas if q < inicio)
+                fora = [t for t in depois if t > ponto * 1.15]
+                txt += (f" Desde a primeira no ponto ({inicio.astimezone():%d/%m %H:%M}): {len(depois)} por tamanho, "
+                        + (f"{len(fora)} passaram dele (sessão aberta antes do ajuste?)." if fora else "todas no ponto."))
+                if antes:
+                    txt += f" Antes disso: {len(antes)}, com mediana de {mil(antes[len(antes) // 2])}."
+                ctx_antes = [c for q, c in tempos if q < inicio]
+                ctx_depois = [c for q, c in tempos if q >= inicio]
+                if len(ctx_antes) >= 10 and len(ctx_depois) >= 10:
+                    txt += (f" Contexto médio por pedido: {mil(sum(ctx_antes) // len(ctx_antes))} antes, "
+                            f"{mil(sum(ctx_depois) // len(ctx_depois))} depois.")
+            elif acima:
+                txt += f" {len(acima)} das {len(tam)} por tamanho passaram bem disso."
+            if datadas:  # a mais recente diz se pegou: o ajuste so vale nas sessoes abertas depois dele
+                q, t = max(datadas)
+                txt += (f" A mais recente por tamanho: {q.astimezone():%d/%m %H:%M}, com {mil(t)}"
+                        + (" (passou do ponto: se a sessão foi aberta depois do ajuste, ele não pegou)." if t > ponto * 1.15
+                           else ", dentro do ponto."))
+            print(txt)
+        else:
+            print(f"- **Sem ajuste:** o Claude Code compacta perto de {mil(ponto_hoje)}"
+                  + (" (a janela \"auto\" de 400 mil, da versão 2.1.334 em diante; antes, perto de 967 mil)."
+                     if ponto_hoje == compactacao.PONTO_AUTO else ", pela janela que você escolheu (autoCompactWindow, /autocompact "
+                     "ou CLAUDE_CODE_AUTO_COMPACT_WINDOW)."))
+    if sim_real:
+        print("\n## Compactar mais cedo (simulação)\n")
+        print("| Compactar ao passar de | Economia estimada no custo do período |")
+        print("|---|---|")
+        for teto in TETOS:
+            ganho = (sim_real - sim_teto[teto]) * 100 / total_gasto
+            print(f"| {teto // 1000} mil tokens ({teto * 100 // 1_000_000}% de 1 milhão) | {max(0.0, ganho):.0f}% |")
+        print("\nConta otimista: o contexto cresce igual e, ao passar do teto, volta ao piso mais um resumo de "
+              f"{RESUMO // 1000} mil tokens; cada compactação lê tudo, escreve o resumo e reescreve o cache. Não conta "
+              "os arquivos que o Claude relê depois de compactar.")
+    if sub["pedidos"]:
+        com_m = sum(sub["modelo"].values()) or 1
+        caros = sum(n for m, n in sub["modelo"].items() if "opus" in m or "fable" in m)
+        print("\n## Subagentes\n")
+        print(f"{sub['arquivos']} subagentes em {len(sub['sessoes'])} sessão(ões), {sub['pedidos']} pedidos.")
+        print(f"- **Contexto relido:** {mil(sub['ctx'])} ({sub['ctx'] * 100 / (sub['ctx'] + total_ctx):.1f}% de tudo, "
+              f"somando as conversas principais); média de {mil(sub['ctx'] // sub['pedidos'])} por pedido.")
+        print(f"- **Saída gerada:** {mil(sub['saida'])}.")
+        if sub["imagens"]:
+            print(f"- **Imagens:** {sub['imagens']} ({fontes(sub['imagens_por'])}).")
+        if total_gasto:
+            parte = sub["gasto"] * 100 / (sub["gasto"] + total_gasto)
+            print(f"- **Custo estimado:** {'menos de 0,1' if parte < 0.1 else f'{parte:.1f}'.replace('.', ',')}% de tudo.")
+        print("- **Pedidos por modelo:** " + ", ".join(f"{m} {n * 100 // com_m}%" for m, n in sub["modelo"].most_common(4)))
+        if caros * 2 > com_m:
+            print("- Mais da metade dos pedidos dos subagentes foi num modelo caro: para buscar e ler, use o "
+                  "promocao-limite:explorador (Haiku), e para tarefa mecânica, o operario (Sonnet).")
+    print("\n## Sessões que mais gastaram\n")
+    print("| Pasta | Sessão | Pedidos | Contexto médio | Maior contexto | Total relido |")
+    print("|---|---|---|---|---|---|")
+    for tot, n, med, mx, pasta, sid in sorted(sessoes, reverse=True)[:5]:
+        print(f"| {pasta[:40]} | {sid} | {n} | {mil(med)} | {mil(mx)} | {mil(tot)} |")
+    print("\n## Ferramentas que mais trouxeram texto para o contexto\n")
+    for nome, tokens in por_ferramenta.most_common(5):
+        print(f"- {nome}: {mil(tokens)}")
+    if permanencia:
+        print("\n## Ferramentas que mais pesaram ao ficar no contexto\n")
+        print("Cada resultado é relido em todos os pedidos seguintes, até a compactação ou o fim da conversa. Aqui vai o "
+              "que isso somou, em parte do contexto relido. Resultado que chegou antes do período fica de fora, mesmo "
+              "relido dentro dele.\n")
+        for nome, tokens in permanencia.most_common(5):
+            print(f"- {nome}: {mil(tokens)} relidos ({pct(tokens, total_ctx)}), de {mil(por_ferramenta[nome])} trazidos")
+    print("\n## O que o plugin fez no período\n")
+    feitos = [(plugin["regras"], "começo(s) de sessão com as regras de economia (início, /clear ou compactação)"),
+              (plugin["passagem"], "aviso(s) para ler a passagem gravada"),
+              (plugin["faixa"], "aviso(s) de contexto grande" + (f" ({plugin['perto']} perto da compactação "
+                                                                 "automática)" if plugin["perto"] else "")),
+              (plugin["cache frio"], "aviso(s) de cache frio na volta de uma pausa"),
+              (plugin["segurada"], "leitura(s) inteira(s) de arquivo grande segurada(s)"),
+              (plugin["testes"], "bateria(s) de testes com a saída encurtada às últimas linhas"),
+              (plugin["screenshot"], "chamada(s) de screenshot do navegador em escala menor")]
+    print("\n".join(f"- {n} {txt}" for n, txt in feitos if n) or "- Nada registrado (o plugin não estava instalado?).")
+    if a.comparar:
+        inicio = limite - a.dias * 86400
+        antes_arqs = [f for f in PROJETOS.glob("*/*.jsonl") if f.stat().st_mtime >= inicio
+                      and (not a.projeto or a.projeto.lower() in f.parent.name.lower())]
+        r = resumo_periodo(antes_arqs, datetime.datetime.fromtimestamp(inicio, tz=datetime.timezone.utc), desde)
+        print(f"\n## Comparado com os {a.dias} dias antes\n")
+        if not r["pedidos"] or not mensagens or not r["mensagens"]:
+            print(f"Sem conversas (ou sem mensagens suas) para comparar nos {a.dias} dias antes.")
+        else:
+            agora = {"mensagens": mensagens, "pedidos": total_pedidos, "ctx": total_ctx, "custo": total_gasto,
+                     "advisor": gasto["advisor"], "reescrito": sum(causas.values())}
+            print("Conversas principais. O custo é a estimativa pelo preço da API, por mensagem sua (tira o efeito de "
+                  "ter trabalhado mais ou menos).\n")
+            print(f"| | {a.dias} dias antes | Últimos {a.dias} dias | Mudança |")
+            print("|---|---|---|---|")
+            for nome, x, y, txt in [
+                    ("Mensagens suas", r["mensagens"], agora["mensagens"], str),
+                    ("Pedidos ao modelo", r["pedidos"], agora["pedidos"], str),
+                    ("Pedidos por mensagem sua", r["pedidos"] / r["mensagens"], agora["pedidos"] / mensagens, lambda v: f"{v:.0f}"),
+                    ("Contexto médio por pedido", r["ctx"] // r["pedidos"], agora["ctx"] // max(1, total_pedidos), mil),
+                    ("Custo por mensagem sua", r["custo"] / r["mensagens"], agora["custo"] / mensagens, None)]:
+                print(f"| {nome} | {txt(x) if txt else '—'} | {txt(y) if txt else '—'} | {variacao(x, y)} |")
+            for nome, k in (("Cache reescrito (parte do custo)", "reescrito"), ("Advisor (parte do custo)", "advisor")):
+                print(f"| {nome} | {pct(r[k], r['custo'])} | {pct(agora[k], agora['custo'])} | |")
+    grandes = [m for m in maiores if m[0] >= 20_000]
+    print("\n## O que mudar\n")
+    recs = []
+    longas = [s for s in sessoes if s[2] >= 150_000]
+    if longas:
+        recs.append(f"{len(longas)} sessão(ões) trabalharam com mais de 150 mil tokens de contexto em média. Dividir "
+                    "por assunto com /clear (ou sessão nova) é a maior economia.")
+    if (sim_real and total_gasto and (sim_real - sim_teto[400_000]) * 100 / total_gasto >= 10
+            and ponto_hoje > 450_000):  # compactando perto de 400 mil, o que falta e so a sessao aberta antes
+        recs.append(f"Compactar ao passar de 400 mil tokens teria cortado uns "
+                    f"{(sim_real - sim_teto[400_000]) * 100 / total_gasto:.0f}% do custo do período (conta otimista). "
+                    f"Hoje o seu Claude Code compacta perto de {mil(ponto_hoje)}: da versão 2.1.334 em diante, "
+                    "/autocompact auto volta ao padrão de 400 mil (tire também o autoCompactWindow e o "
+                    "CLAUDE_CODE_AUTO_COMPACT_WINDOW, se tiver).")
+    if ajuste and ponto_hoje > compactacao.PONTO_AUTO:
+        recs.append(f"O CLAUDE_AUTOCOMPACT_PCT_OVERRIDE={ajuste} agora atrasa a compactação: da versão 2.1.334 em diante, "
+                    f"o Claude Code compacta perto de {mil(compactacao.PONTO_AUTO)} sozinho, e o ajuste volta a janela para "
+                    f"1 milhão ({mil(ponto_hoje)}). Tire-o do env do settings.json (o instalar.py oferece).")
+    pausas = causas["pausa longa"] + causas["volta do limite de uso"]
+    if total_gasto and pausas * 100 / total_gasto >= 3:
+        recs.append(f"Voltar a uma conversa grande depois de mais de 1 h (pausa ou fim do limite) reescreveu o cache "
+                    f"inteiro: {pct(pausas, total_gasto)} do custo. Antes de sair, a passar-a-limpo grava o estado; "
+                    "na volta, /clear e a sessão nova lê a passagem.")
+    if total_gasto and adv["n"] and gasto["advisor"] * 100 / total_gasto >= 3:
+        vezes = (gasto["advisor"] / adv["n"]) / max(1e-9, (total_gasto - gasto["advisor"]) / total_pedidos)
+        recs.append(f"O advisor custou {pct(gasto['advisor'], total_gasto)} do período, e cada chamada custou, em média, o "
+                    f"mesmo que uns {vezes:.0f} pedidos comuns: ela manda a conversa inteira, sem cache, para o modelo dele, "
+                    "e o custo cresce com o tamanho da conversa. Ele custa menos no começo da tarefa, com a conversa ainda "
+                    "pequena; numa conversa grande, passe a limpo e chame depois do /clear.")
+    if total_gasto and causas["troca de modelo"] * 100 / total_gasto >= 2:
+        recs.append(f"Trocar de modelo no meio da conversa reescreveu o cache: {pct(causas['troca de modelo'], total_gasto)} "
+                    "do custo. Escolha o modelo no começo e troque só ao mudar de assunto.")
+    if total_pedidos / max(1, len(sessoes)) > 150:
+        total_ch = sum(chamadas.values())
+        mais = ", ".join(f"{nome} ({n}, {pct(n, total_ch)})" for nome, n in chamadas.most_common(2))
+        recs.append("Muitos pedidos por sessão: juntar numa mensagem só as chamadas de ferramenta independentes "
+                    "diminui as idas e voltas" + (f". As mais chamadas: {mais}. Juntar várias consultas numa chamada "
+                                                  "só (um script que faz tudo, comandos encadeados) corta pedidos "
+                                                  "inteiros" if total_ch else "") + ".")
+    if grandes:
+        recs.append(f"{len(grandes)} resultado(s) de ferramenta passaram de 20 mil tokens (o maior: {grandes and max(grandes)[1]}, "
+                    f"{mil(max(grandes)[0])}). Grep, offset/limit e head/tail evitam isso; leitura ampla vai para o explorador.")
+    if permanencia and total_ctx:
+        nome, tokens = permanencia.most_common(1)[0]
+        if tokens * 100 / total_ctx >= 10:
+            media = por_ferramenta[nome] // max(1, chamadas[nome])
+            txt = (f"Os resultados de {nome} ficaram no contexto e foram relidos nos pedidos seguintes: "
+                   f"{pct(tokens, total_ctx)} de todo o contexto relido, de {chamadas[nome]} chamadas com média de {media} tokens. ")
+            if media < PEQUENO:  # resultado pequeno: o peso vem de a conversa ser longa, nao do tamanho de cada um
+                txt += ("Cada resultado já é pequeno; o peso vem de a conversa ser longa. Compactar mais cedo e /clear entre "
+                        "assuntos cortam isso; encurtar a saída quase não muda.")
+            else:
+                txt += ("Trazer só o trecho que importa (Grep, offset/limit, head/tail, texto em vez de imagem) ou mandar a "
+                        "leitura ampla ao explorador corta isso em cada pedido até a compactação.")
+            recs.append(txt)
+    if total_imgs + sub["imagens"] >= 20:
+        if total_imgs:
+            txt = f"{total_imgs} imagens nos resultados de ferramenta ({fontes(imagens_por)})" + (
+                f" e mais {sub['imagens']} nos subagentes ({fontes(sub['imagens_por'])})" if sub["imagens"] else "")
+        else:
+            txt = f"{sub['imagens']} imagens nos resultados de ferramenta dos subagentes ({fontes(sub['imagens_por'])})"
+        recs.append((f"{txt}. Cada uma fica no contexto e é relida em todos os pedidos seguintes. "
+                     + conselho_imagens(imagens_por + sub["imagens_por"])).strip())
+    # Busca longa na conversa principal: no explorador ela roda com o contexto pequeno. Abaixo de 5% do relido, delegar
+    # quase nao muda (medido em 05/12: 0,9%), e o subagente tambem custa para comecar.
+    if total_ctx and busca[2] * 100 / total_ctx >= 5:
+        recs.append(f"A conversa principal fez {busca[0]} sequência(s) de {CORRIDA} ou mais pedidos só de leitura, que "
+                    f"releram {pct(busca[2], total_ctx)} do contexto (média de {mil(busca[2] // busca[1])} por pedido). "
+                    "Essa busca no subagente promocao-limite:explorador (Haiku) roda com o contexto pequeno e devolve "
+                    "só o resumo.")
+    print("\n".join(f"{i}. {r}" for i, r in enumerate(recs, 1)) or "Nada fora do comum neste período.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(principal())
