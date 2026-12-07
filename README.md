@@ -100,7 +100,7 @@ Or ask Claude "why does my limit run out so fast?" and the `render-mais` skill r
 py -3 tests/teste_plugin.py
 ```
 
-178 checks: the manifests, every hook with sample and malformed input (no hook may ever surface an error), every
+180 checks: the manifests, every hook with sample and malformed input (no hook may ever surface an error), every
 hook run through the shell with `py` and with only `python3` (as on macOS and Linux), the status line, the X-ray on real and synthetic transcripts, and the installer on a test `settings.json`.
 
 The suite also runs on GitHub Actions, on Linux, macOS, and Windows (plus Python 3.9 on Linux), on every push

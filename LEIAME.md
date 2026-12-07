@@ -116,7 +116,7 @@ mudança que mais faz o limite render.
 py -3 tests/teste_plugin.py
 ```
 
-São 178 verificações: os manifestos, cada hook com entradas de exemplo (inclusive caminho com acento) e com entradas
+São 180 verificações: os manifestos, cada hook com entradas de exemplo (inclusive caminho com acento) e com entradas
 estranhas (JSON em lista, campo nulo ou de outro tipo, variável de ambiente inválida: nenhum hook pode virar erro na
 tela), cada hook rodando pelo shell com o `py` e só com o `python3` (como no Mac e no Linux), a linha de status (também com campos faltando ou em outro formato), o raio-x nas conversas reais e em
 transcrições falsas (peso dos tokens, cache reescrito, compactações, simulação de compactar, o que o plugin fez, mensagens que mais custaram, plugins parados) e o instalador num

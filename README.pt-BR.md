@@ -100,7 +100,7 @@ Ou pergunte ao Claude "por que meu limite acaba tão rápido?": a skill `render-
 py -3 tests/teste_plugin.py
 ```
 
-São 178 verificações: os manifestos, cada hook com entrada de exemplo e com entrada malformada (nenhum hook pode
+São 180 verificações: os manifestos, cada hook com entrada de exemplo e com entrada malformada (nenhum hook pode
 mostrar erro), cada hook rodando pelo shell com o `py` e só com o `python3` (como no Mac e no Linux), a linha de
 status, o raio-x em transcrições reais e sintéticas, e o instalador num `settings.json` de
 teste.

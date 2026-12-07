@@ -568,6 +568,12 @@ confere("## Mensagens suas que mais custaram" in s and "| /codex:rescue conserta
         "raio-x: mensagens que mais custaram, com o comando digitado, a ordem pelo custo e sem o pedido de antes delas")
 confere(raio_x.resumo_mensagem("a" * 100).endswith("…") and len(raio_x.resumo_mensagem("a" * 100)) == 70
         and raio_x.resumo_mensagem("  vê\n o\tlog  ") == "vê o log", "raio-x: a mensagem vira uma linha curta")
+linhas22 = [pedido("t0", 0, 0, 60_000), diga("trabalha sozinho até 70%")] + [pedido(f"t{i}", i, 200_000, 0) for i in range(1, 101)]
+linhas22 += [diga("oi"), pedido("u1", 150, 200_000, 0)]
+s = raio_de("base22", linhas22)
+confere("1 mensagem(ns) viraram turnos de 100 ou mais pedidos e levaram 90% do custo, com contexto médio de 200 mil tokens" in s
+        and "subagente" in s, "raio-x: turno longo que pesa vira recomendação (começar limpo e itens em subagentes)")
+confere("viraram turnos" not in raio_de("base23", linhas19), "raio-x: sem turno de 100 pedidos, sem essa recomendação")
 # raio-x: plugins ligados sem uso e sem hooks (pela pasta de instalação de cada um)
 b20 = TMP / "base20"
 def plugin_falso(nome, skill="", agente="", hooks=False, mcp=False):

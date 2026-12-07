@@ -51,6 +51,9 @@ py -3 "<base desta skill>/../../scripts/raio_x.py" --dias 7
   custo, em 343 pedidos com 259 mil de contexto médio);
 - os plugins ligados sem uso no período e sem hooks, com os tokens que as skills, os subagentes e os comandos deles
   põem em cada pedido. Só recomenda desligar quando isso passa de 0,5% do contexto relido ou o plugin tem servidor MCP.
+- os turnos longos (100 ou mais pedidos numa resposta): quando passam de 30% do custo, a recomendação é começar a
+  tarefa longa numa conversa limpa e mandar cada item independente para um subagente (de 30/11 a 07/12, 6 turnos
+  assim levaram 56% do custo, com 256 mil de contexto médio).
 
 No fim vêm recomendações calculadas a partir desses números. Resuma em poucas linhas, com as 2 ou 3 mudanças que mais
 economizam para ele.

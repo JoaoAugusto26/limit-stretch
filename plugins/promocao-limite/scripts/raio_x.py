@@ -42,6 +42,7 @@ LEITURA = {"Read", "Grep", "Glob", "WebFetch", "WebSearch"}
 MCP_LEITURA = re.compile(r"^mcp__.+__(get_|list_|.*(read|grep|search|find|query|fetch))", re.I)
 BASH_LEITURA = re.compile(r"^\s*(cat|head|tail|sed -n|grep|rg|ls|wc|git (log|show|diff|status))\b")
 CORRIDA = 4
+TURNO_LONGO = 100  # pedidos numa resposta so: de 30/11 a 07/12, os 6 turnos assim levaram 57% do custo
 SEGURADA = "Lido inteiro, ele fica no contexto"  # o guarda_leitura negou o Read: vira um tool_result com is_error
 # Uso de um plugin: ferramenta do servidor MCP dele (mcp__plugin_<plugin>_<servidor>__...), skill ou subagente
 # "<plugin>:<nome>" (Skill, Agent) ou comando digitado (<command-name>/<plugin>:<nome></command-name>).
@@ -824,6 +825,15 @@ def principal():
                     f"releram {pct(busca[2], total_ctx)} do contexto (média de {mil(busca[2] // busca[1])} por pedido). "
                     "Essa busca no subagente promocao-limite:explorador (Haiku) roda com o contexto pequeno e devolve "
                     "só o resumo.")
+    turnos_longos = [x for x in caras if x[1] >= TURNO_LONGO]
+    parte_longos = sum(x[0] for x in turnos_longos) * 100 / total_gasto if total_gasto else 0
+    if parte_longos >= 30:
+        ctx_longos = sum(x[4] * x[1] for x in turnos_longos) // sum(x[1] for x in turnos_longos)
+        recs.append(f"{len(turnos_longos)} mensagem(ns) viraram turnos de {TURNO_LONGO} ou mais pedidos e levaram "
+                    f"{parte_longos:.0f}% do custo, com contexto médio de {mil(ctx_longos)}: cada pedido do turno relê a "
+                    "conversa inteira. Numa tarefa longa (fila de itens, trabalhar até um teto de uso), comece numa "
+                    "conversa limpa (passar a limpo e /clear antes) e mande cada item independente para um subagente (o "
+                    "general-purpose herda o modelo), que trabalha com o contexto pequeno e devolve só o resumo.")
     soma = sum(t for _, t, _ in parados)
     if parados and total_ctx and (soma * total_pedidos * 200 >= total_ctx or any(m for *_, m in parados)):  # 0,5% ou MCP
         recs.append(f"Plugins ligados e sem uso nos {a.dias} dias ({', '.join(n for n, *_ in parados[:4])}) põem uns "
