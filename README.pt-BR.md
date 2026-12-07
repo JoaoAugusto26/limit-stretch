@@ -79,7 +79,7 @@ claude plugin marketplace add JoaoAugusto26/promocao-limite
 claude plugin install promocao-limite@promocao-limite
 ```
 
-Vale a partir da próxima sessão (ou depois de `/reload-plugins`). Plugin não consegue pôr a linha de status: veja
+Vale a partir da próxima sessão (ou depois de `/reload-plugins`). Esse caminho não põe a linha de status: veja
 [Linha de status](#linha-de-status), abaixo.
 
 Para atualizar (em marketplace de terceiros, a atualização automática vem desligada):

@@ -79,7 +79,7 @@ claude plugin marketplace add JoaoAugusto26/promocao-limite
 claude plugin install promocao-limite@promocao-limite
 ```
 
-It takes effect in the next session (or after `/reload-plugins`). Plugins cannot set the status line: see
+It takes effect in the next session (or after `/reload-plugins`). This route does not set the status line: see
 [Status line](#status-line) below.
 
 To update (automatic updates are off by default for third-party marketplaces):
