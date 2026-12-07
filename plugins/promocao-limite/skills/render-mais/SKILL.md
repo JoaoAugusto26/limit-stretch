@@ -68,12 +68,20 @@ economizam para ele.
    Mudar o esforço no Opus 5.5 não invalida o cache.
 6. **Menos imagens.** Screenshot só quando o visual é o assunto; texto da página no resto.
 7. **Gasto de fundo.** `/loop` e tarefas agendadas com intervalo curto releem o contexto a cada disparo. Mensagens de
-   outras sessões e verificações de meta também. Desligue o que não usa.
+   outras sessões e verificações de meta também. As sugestões de prompt e o resumo ao voltar à sessão (session
+   recap) rodam em segundo plano; a página Manage costs da documentação sugere desligar em `/config` o que não usa.
+   Desligue o que não usa.
 8. **CLAUDE.md enxuto.** Ele entra em todo pedido. Menos de 200 linhas; instruções de um fluxo específico vão para
    uma skill, que só carrega quando é usada.
 9. **Advisor com a conversa pequena.** Cada chamada manda a conversa inteira, sem cache, para o modelo dele. Na semana
    de 28/11 a 05/12 foram 11 chamadas, 9% do custo, cada uma como uns 21 pedidos comuns (média de 188 mil tokens lidos). Ele
    custa menos no começo da tarefa; numa conversa grande, passe a limpo e chame depois do /clear.
+10. **Piso fixo.** Em todo pedido entram o sistema, as ferramentas, as skills e o CLAUDE.md: uns 78 mil tokens, 27%
+   do contexto relido (raio-x de 14 dias, 07/12). As ferramentas MCP ficam adiadas por padrão (só o nome entra até
+   serem usadas), salvo as que o servidor marca para carregar sempre: no app desktop, as do navegador embutido, dos
+   artefatos e das visualizações somaram uns 25 mil tokens por pedido (07/12), e a documentação não diz como adiá-las.
+   O que dá para tirar: plugin parado (o raio-x lista os que ficaram sem uso) e servidor MCP sem uso (`/mcp`). Quando
+   houver CLI (gh, git, aws), ela custa menos que um servidor MCP, porque não põe ferramentas no contexto.
 
 ## 3. O que o plugin já faz sozinho
 - **Começo da sessão:** um hook põe as preferências de economia no contexto (umas 300 palavras).
