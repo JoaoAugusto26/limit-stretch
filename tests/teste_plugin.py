@@ -534,6 +534,54 @@ confere("| Mensagens suas | 1 | 2 | +100% |" in s and "| Pedidos ao modelo | 4 |
         "raio-x --comparar: os 3 dias antes ficam separados dos 3 últimos (mensagens, pedidos, contexto médio)")
 s = raio_de("base18", linhas17[5:], "--comparar")
 confere("Sem conversas (ou sem mensagens suas) para comparar" in s, "raio-x --comparar sem nada antes: diz que não há o que comparar")
+# raio-x: as mensagens que mais custaram (cada uma soma os pedidos até a próxima; o pedido antes da primeira fica sem dono)
+linhas19 = [pedido("q0", 0, 0, 900_000), diga("barata"), pedido("q1", 1, 60_000, 0),
+            diga("<command-name>/codex:rescue</command-name><command-args>conserta | tudo</command-args>")]
+linhas19 += [pedido(f"q{i}", i, 300_000, 0) for i in range(2, 6)]
+linhas19 += [diga("<system-reminder>só aviso</system-reminder>"), pedido("q6", 20, 60_000, 0)]
+s = raio_de("base19", linhas19)
+confere("## Mensagens suas que mais custaram" in s and "| /codex:rescue conserta / tudo | D--t | 4 |" in s
+        and "| barata | D--t | 1 |" in s and "| (aviso automático, sem texto seu) | D--t | 1 |" in s
+        and s.index("/codex:rescue conserta") < s.index("| barata |"),
+        "raio-x: mensagens que mais custaram, com o comando digitado, a ordem pelo custo e sem o pedido de antes delas")
+confere(raio_x.resumo_mensagem("a" * 100).endswith("…") and len(raio_x.resumo_mensagem("a" * 100)) == 70
+        and raio_x.resumo_mensagem("  vê\n o\tlog  ") == "vê o log", "raio-x: a mensagem vira uma linha curta")
+# raio-x: plugins ligados sem uso e sem hooks (pela pasta de instalação de cada um)
+b20 = TMP / "base20"
+def plugin_falso(nome, skill="", agente="", hooks=False, mcp=False):
+    p = b20 / "pl" / nome
+    if skill:
+        (p / "skills" / "s1").mkdir(parents=True)
+        (p / "skills" / "s1" / "SKILL.md").write_text(f"---\nname: s1\ndescription: {skill}\n---\ncorpo longo que não conta\n", encoding="utf-8")
+    if agente:
+        (p / "agents").mkdir(parents=True)
+        (p / "agents" / "ag.md").write_text(f"---\nname: ag\ndescription: {agente}\n---\n", encoding="utf-8")
+    if hooks:
+        (p / "hooks").mkdir(parents=True)
+        (p / "hooks" / "hooks.json").write_text("{}", encoding="utf-8")
+    if mcp:
+        p.mkdir(parents=True, exist_ok=True)
+        (p / ".mcp.json").write_text("{}", encoding="utf-8")
+    return {"installPath": str(p), "version": "1"}
+instalados = {"parado@l": [plugin_falso("parado", skill=">\n  " + "x" * 200 + "\n  " + "y" * 196, agente="agente", mcp=True)],
+              "usado@l": [plugin_falso("usado", skill="z" * 300)], "comhook@l": [plugin_falso("comhook", skill="z" * 300, hooks=True)],
+              "digitado@l": [plugin_falso("digitado", skill="z" * 300)], "mcpusado@l": [plugin_falso("mcpusado", mcp=True)],
+              "desligado@l": [plugin_falso("desligado", skill="z" * 300)], "sumiu@l": [{"installPath": str(b20 / "nao-existe")}]}
+(b20 / "plugins").mkdir(parents=True)
+(b20 / "plugins" / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": instalados}), encoding="utf-8")
+(b20 / "settings.json").write_text("﻿" + json.dumps({"enabledPlugins": {k: k != "desligado@l" for k in instalados}}), encoding="utf-8")
+linhas20 = [pedido("v0", 0, 0, 60_000), diga("<command-name>/digitado:faz</command-name>"),
+            pedido_com("v1", 1, 60_000, ("Skill", {"skill": "usado:s1"}), ("mcp__plugin_mcpusado_srv__vai", {}))]
+s = raio_de("base20", linhas20)
+confere("## Plugins ligados sem uso nos 3 dias" in s and "- parado: uns 123 tokens por pedido (mais as ferramentas do servidor MCP dele)" in s
+        and all(f"- {n}:" not in s for n in ("usado", "comhook", "digitado", "mcpusado", "desligado", "sumiu")),
+        "raio-x: plugin parado aparece; usado por skill, comando ou MCP, com hooks, desligado ou sem pasta não")
+confere("Plugins ligados e sem uso nos 3 dias (parado) põem uns 123 tokens em cada pedido" in s and "mais as ferramentas MCP" in s,
+        "raio-x: plugin parado com servidor MCP vira recomendação")
+s = subprocess.run([sys.executable, str(SCRIPTS / "raio_x.py"), "--dias", "3", "--projeto", "D--t"], capture_output=True, text=True,
+                   encoding="utf-8", timeout=120, env=dict(sem_ajuste, PROMOCAO_PROJETOS=str(b20 / "projects"))).stdout
+confere("1 sessões" in s and "## Plugins ligados" not in s,
+        "raio-x: com --projeto, não lista plugins parados (o uso nas outras pastas ficaria de fora)")
 # raio-x: o período vale pela hora de cada linha (conversa aberta há meses tem o arquivo alterado hoje)
 velho = (BASE - _dt.timedelta(days=30)).isoformat().replace("+00:00", "Z")
 s = raio_de("base9", [json.dumps({"type": "assistant", "timestamp": velho, "message": {"id": "o1", "model": "claude-opus-5-5",

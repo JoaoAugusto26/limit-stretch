@@ -45,7 +45,11 @@ py -3 "<base desta skill>/../../scripts/raio_x.py" --dias 7
   releram. Só passa a recomendação do explorador quando isso pesa (5% ou mais); na semana de 28/11 a 05/12 foi 1%;
 - o que o próprio plugin fez no período: começos de sessão com as regras, avisos de contexto grande e de cache frio,
   avisos para ler a passagem, leituras inteiras de arquivo grande seguradas, baterias de testes encurtadas e
-  screenshots do navegador reduzidos.
+  screenshots do navegador reduzidos;
+- as mensagens dele que mais custaram: cada uma soma os pedidos até a próxima (as idas e voltas da resposta).
+  Mostra que tipo de pedido pesa (na semana até 07/12, "leia o whatsapp e continue até 70%" levou 17% do custo);
+- os plugins ligados sem uso no período e sem hooks, com os tokens que as skills, os subagentes e os comandos deles
+  põem em cada pedido. Só recomenda desligar quando isso passa de 0,5% do contexto relido ou o plugin tem servidor MCP.
 
 No fim vêm recomendações calculadas a partir desses números. Resuma em poucas linhas, com as 2 ou 3 mudanças que mais
 economizam para ele.

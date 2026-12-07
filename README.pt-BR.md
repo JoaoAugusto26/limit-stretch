@@ -46,7 +46,7 @@ de 367 mil por padrão nos modelos de 1 milhão.
 | Ponto da compactação (`compactacao.py`) | Da versão 2.1.334 em diante, o Claude Code compacta sozinho perto de 400 mil tokens nos modelos de 1 milhão (em uns 367 mil). O plugin calcula onde a sua sessão compacta (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `/autocompact` e `autoCompactWindow`, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, a versão do Claude Code) para os avisos, a linha de status e o raio-x. Versões antigas do instalador punham `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=40`, que compactava perto de 392 mil quando o padrão era perto de 967 mil; da 2.1.334 em diante ele atrasa a compactação, e o instalador agora oferece tirar. |
 | Passagem (skill `passar-a-limpo` + hook de sessão) | Grava o estado da tarefa em `.claude/passagem.md` (até 40 linhas); depois do `/clear`, a sessão nova é avisada para ler. Troca o `/compact`, que é caro, pelo `/clear`, que é de graça. Numa sessão que só compartilha a pasta, a nota vai para a pasta de dados do plugin (`CLAUDE_PLUGIN_DATA`). |
 | Linha de status | Modelo e esforço, uso de 5 horas e da semana (com a hora em que zera), tamanho do contexto ao lado do ponto de compactação automática ("contexto 120/367 mil") e se o cache está quente. |
-| Skill `render-mais` e `raio_x.py` | Um raio-x do uso nas suas próprias transcrições: custo por tipo de token, cache reescrito inteiro e por quê, compactações, quanto cada ferramenta pesou enquanto ficou no contexto, imagens, custo do advisor, buscas longas na conversa principal, uma simulação de compactar antes, o que o próprio plugin fez e, com `--comparar`, uma comparação lado a lado com o período anterior. Termina com recomendações calculadas a partir desses números. |
+| Skill `render-mais` e `raio_x.py` | Um raio-x do uso nas suas próprias transcrições: custo por tipo de token, cache reescrito inteiro e por quê, compactações, quanto cada ferramenta pesou enquanto ficou no contexto, imagens, custo do advisor, buscas longas na conversa principal, uma simulação de compactar antes, o que o próprio plugin fez, as mensagens suas que mais custaram, os plugins ligados que ficaram sem uso e, com `--comparar`, uma comparação lado a lado com o período anterior. Termina com recomendações calculadas a partir desses números. |
 
 ## Requisitos
 
@@ -100,7 +100,7 @@ Ou pergunte ao Claude "por que meu limite acaba tão rápido?": a skill `render-
 py -3 tests/teste_plugin.py
 ```
 
-São 165 verificações: os manifestos, cada hook com entrada de exemplo e com entrada malformada (nenhum hook pode
+São 170 verificações: os manifestos, cada hook com entrada de exemplo e com entrada malformada (nenhum hook pode
 mostrar erro), cada hook rodando pelo shell com o `py` e só com o `python3` (como no Mac e no Linux), a linha de
 status, o raio-x em transcrições reais e sintéticas, e o instalador num `settings.json` de
 teste.

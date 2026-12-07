@@ -42,6 +42,10 @@ MCP_LEITURA = re.compile(r"^mcp__.+__(get_|list_|.*(read|grep|search|find|query|
 BASH_LEITURA = re.compile(r"^\s*(cat|head|tail|sed -n|grep|rg|ls|wc|git (log|show|diff|status))\b")
 CORRIDA = 4
 SEGURADA = "Lido inteiro, ele fica no contexto"  # o guarda_leitura negou o Read: vira um tool_result com is_error
+# Uso de um plugin: ferramenta do servidor MCP dele (mcp__plugin_<plugin>_<servidor>__...), skill ou subagente
+# "<plugin>:<nome>" (Skill, Agent) ou comando digitado (<command-name>/<plugin>:<nome></command-name>).
+PLUGIN_MCP = re.compile(r"^mcp__plugin_([^_]+)_")
+COMANDO = re.compile(r"<command-name>/?([\w.-]+):")
 
 
 def preco(modelo):
@@ -128,6 +132,92 @@ def so_leitura(nome, entrada):
     return nome == "Bash" and isinstance(entrada, dict) and bool(BASH_LEITURA.match(str(entrada.get("command") or "")))
 
 
+def plugin_usado(nome, entrada):
+    """Plugin de quem a chamada usou algo (ferramenta MCP, skill, subagente), ou None."""
+    nome = str(nome or "")
+    m = PLUGIN_MCP.match(nome)
+    if m:
+        return m.group(1)
+    if isinstance(entrada, dict):
+        alvo = entrada.get("skill") if nome == "Skill" else entrada.get("subagent_type") if nome in ("Agent", "Task") else None
+        if isinstance(alvo, str) and ":" in alvo:
+            return alvo.split(":", 1)[0].lstrip("/")
+    return None
+
+
+def texto_mensagem(conteudo):
+    if isinstance(conteudo, list):
+        conteudo = " ".join(str(c.get("text") or "") for c in conteudo if isinstance(c, dict) and c.get("type") == "text")
+    return str(conteudo or "")
+
+
+def resumo_mensagem(texto, n=70):
+    """A mensagem numa linha curta: o comando digitado, ou o texto sem os blocos que o Claude Code acrescenta."""
+    cmd = re.search(r"<command-name>(.*?)</command-name>", texto, re.S)
+    if cmd:
+        args = re.search(r"<command-args>(.*?)</command-args>", texto, re.S)
+        t = cmd.group(1) + (" " + args.group(1) if args else "")
+    else:
+        t = re.sub(r"<([\w-]+)[^>]*>.*?</\1>", " ", texto, flags=re.S)
+    t = " ".join(t.split()).replace("|", "/")
+    if not t:
+        return "(aviso automático, sem texto seu)"
+    return t if len(t) <= n else t[:n - 1] + "…"
+
+
+def descricao(arquivo):
+    """Nome e descricao do cabecalho de um SKILL.md, subagente ou comando: o que vai para a lista em todo pedido."""
+    try:
+        t = arquivo.read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        return ""
+    fim = t.find("\n---", 3)
+    if not t.startswith("---") or fim < 0:
+        return ""
+    m = re.search(r"^description:[ \t]*(.*(?:\n[ \t]+.*)*)", t[3:fim], re.M)
+    return (arquivo.parent.name if arquivo.name == "SKILL.md" else arquivo.stem) + " " + (m.group(1) if m else "")
+
+
+def plugins_parados(usos, base=None):
+    """Plugins ligados no settings.json do usuario que nao foram usados no periodo e nao tem hooks (um plugin com
+    hooks age sem ser chamado): [(nome, tokens estimados por pedido, tem servidor MCP)]. As skills, os subagentes e os
+    comandos dele entram na lista do contexto em todo pedido; o servidor MCP, se tiver, poe as ferramentas tambem."""
+    base = base or PROJETOS.parent
+    try:
+        cfg = json.loads((base / "settings.json").read_text(encoding="utf-8-sig"))
+        inst = json.loads((base / "plugins" / "installed_plugins.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return []
+    ligados = cfg.get("enabledPlugins") if isinstance(cfg, dict) else None
+    instalados = inst.get("plugins") if isinstance(inst, dict) else None
+    if not isinstance(ligados, dict) or not isinstance(instalados, dict):
+        return []
+    parados = []
+    for chave, ligado in ligados.items():
+        nome = str(chave).split("@")[0]
+        if ligado is not True or usos.get(nome):
+            continue
+        entradas = instalados.get(chave)
+        entradas = [entradas] if isinstance(entradas, dict) else entradas if isinstance(entradas, list) else []
+        caminho = entradas[-1].get("installPath") if entradas and isinstance(entradas[-1], dict) else None
+        pasta = Path(caminho) if isinstance(caminho, str) else None
+        if not pasta or not pasta.is_dir():
+            continue
+        try:
+            manifesto = json.loads((pasta / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            manifesto = {}
+        manifesto = manifesto if isinstance(manifesto, dict) else {}
+        if (pasta / "hooks" / "hooks.json").is_file() or manifesto.get("hooks"):
+            continue
+        partes = [descricao(f) for f in [*pasta.glob("skills/*/SKILL.md"), *pasta.glob("agents/*.md"), *pasta.glob("commands/*.md")]]
+        tokens = sum(len(p) // 4 + 10 for p in partes if p)  # +10: o prefixo do plugin e a marcacao de cada item
+        mcp = (pasta / ".mcp.json").is_file() or bool(manifesto.get("mcpServers"))
+        if tokens or mcp:
+            parados.append((nome, tokens, mcp))
+    return sorted(parados, key=lambda x: -x[1])
+
+
 def analisar(arquivo, validade_cache=60, desde=None, ate=None):
     """Le uma transcricao. Devolve (pedidos, resultados, imagens, extra): pedidos e message.id -> dicionario com
     ctx, saida, modelo, cr, cw, w1h, w5m, inp (na ordem da conversa); extra tem as mensagens do usuario e as
@@ -140,7 +230,9 @@ def analisar(arquivo, validade_cache=60, desde=None, ate=None):
     resultados = []         # (tokens aprox, ferramenta)
     imagens = 0
     extra = {"mensagens": 0, "reescritas": [], "compactacoes": [], "imagens_por": Counter(), "permanencia": Counter(),
-             "inteira": True, "plugin": Counter(), "busca": []}
+             "inteira": True, "plugin": Counter(), "busca": [],
+             "por_mensagem": [],  # [resumo da mensagem do usuario, ids dos pedidos ate a proxima], na ordem
+             "usos": Counter()}   # plugin -> vezes que algo dele foi usado
     ultimo_t = ultimo_modelo = None
     limite_desde = compactou_desde = False
     # Permanencia: cada resultado e relido em todos os pedidos seguintes, ate a compactacao ou o fim da conversa.
@@ -209,6 +301,8 @@ def analisar(arquivo, validade_cache=60, desde=None, ate=None):
                 pedidos[msg["id"]] = p
                 if novo:
                     ordem.append(msg["id"])
+                    if extra["por_mensagem"]:  # pedido antes da primeira mensagem do periodo fica sem dono
+                        extra["por_mensagem"][-1][1].append(msg["id"])
                 if novo and p["ctx"]:
                     if p["fim"] < ultimo_ctx * 0.6:  # o contexto caiu sem a marca de compactacao: os resultados sairam
                         fechar()
@@ -227,12 +321,18 @@ def analisar(arquivo, validade_cache=60, desde=None, ate=None):
             for c in conteudo if isinstance(conteudo, list) else []:
                 if isinstance(c, dict) and c.get("type") == "tool_use":
                     nomes[c.get("id")] = c.get("name") or "?"
+                    usado = plugin_usado(c.get("name"), c.get("input"))
+                    if usado:
+                        extra["usos"][usado] += 1
                     if msg.get("id"):
                         so_le.setdefault(msg["id"], []).append(so_leitura(c.get("name"), c.get("input")))
         elif d.get("type") == "user":
             if eh_mensagem_do_usuario(d, conteudo):
                 extra["mensagens"] += 1
                 ordem.append(None)
+                texto = texto_mensagem(conteudo)
+                extra["por_mensagem"].append([resumo_mensagem(texto), []])
+                extra["usos"].update(m.group(1) for m in COMANDO.finditer(texto))
             for c in conteudo if isinstance(conteudo, list) else []:
                 if isinstance(c, dict) and c.get("type") == "tool_result":
                     chars, imgs = tamanho_resultado(c.get("content"))
@@ -383,6 +483,7 @@ def principal():
     gasto, reescritas, causas = Counter(), [], Counter()
     compactacoes = {"por tamanho": [], "ociosa": [], "pedida": []}
     imagens_por, permanencia, chamadas, plugin = Counter(), Counter(), Counter(), Counter()
+    caras, usos = [], Counter()  # (custo, pedidos, mensagem, pasta) de cada mensagem do usuario; plugin -> usos
     busca = [0, 0, 0]  # sequencias de pedidos so de leitura nas conversas principais, pedidos, contexto relido
     adv = {"n": 0, "entrada": 0, "sessoes": set(), "modelo": Counter()}  # advisor e outros modelos no meio da resposta
 
@@ -418,6 +519,11 @@ def principal():
         imagens_por.update(extra["imagens_por"])
         permanencia.update(extra["permanencia"])
         plugin.update(extra["plugin"])
+        usos.update(extra["usos"])
+        for texto, ids in extra["por_mensagem"]:
+            qs = [pedidos[i] for i in ids if i in pedidos]
+            if qs:
+                caras.append((sum(sum(custo(q).values()) for q in qs), len(qs), texto, f.parent.name))
         for n, c in extra["busca"]:
             busca[0], busca[1], busca[2] = busca[0] + 1, busca[1] + n, busca[2] + c
         pisos.append((min([c for c in ctxs if c] or [0]), len(ctxs), extra["inteira"], pedidos))
@@ -453,6 +559,7 @@ def principal():
         sub["imagens"] += imgs
         sub["imagens_por"].update(extra["imagens_por"])
         plugin.update(extra["plugin"])
+        usos.update(extra["usos"])
         sub["arquivos"] += 1
         sub["sessoes"].add(f.parent.parent.name)
         sub["pedidos"] += len(pedidos)
@@ -582,6 +689,22 @@ def principal():
     print("|---|---|---|---|---|---|")
     for tot, n, med, mx, pasta, sid in sorted(sessoes, reverse=True)[:5]:
         print(f"| {pasta[:40]} | {sid} | {n} | {mil(med)} | {mil(mx)} | {mil(tot)} |")
+    if caras and total_gasto:
+        print("\n## Mensagens suas que mais custaram\n")
+        print("Cada mensagem soma os pedidos até a próxima: as idas e voltas de ferramenta da resposta a ela.\n")
+        print("| Mensagem | Pasta | Pedidos | Parte do custo |")
+        print("|---|---|---|---|")
+        for c, n, texto, pasta in sorted(caras, key=lambda x: -x[0])[:5]:
+            pasta = pasta if len(pasta) <= 30 else "…" + pasta[-29:]  # o fim do nome e o que distingue a pasta
+            print(f"| {texto} | {pasta} | {n} | {pct(c, total_gasto)} |")
+    # Plugins parados: so sem --projeto, que deixaria de fora o uso nas outras pastas
+    parados = [] if a.projeto else plugins_parados(usos)
+    if parados:
+        print(f"\n## Plugins ligados sem uso nos {a.dias} dias\n")
+        print("Nenhuma skill, subagente, comando ou ferramenta deles foi usado, e eles não têm hooks. Os nomes e as "
+              "descrições entram no contexto de todo pedido.\n")
+        for nome, tokens, mcp in parados[:8]:
+            print(f"- {nome}: uns {tokens} tokens por pedido" + (" (mais as ferramentas do servidor MCP dele)" if mcp else ""))
     print("\n## Ferramentas que mais trouxeram texto para o contexto\n")
     for nome, tokens in por_ferramenta.most_common(5):
         print(f"- {nome}: {mil(tokens)}")
@@ -696,6 +819,13 @@ def principal():
                     f"releram {pct(busca[2], total_ctx)} do contexto (média de {mil(busca[2] // busca[1])} por pedido). "
                     "Essa busca no subagente promocao-limite:explorador (Haiku) roda com o contexto pequeno e devolve "
                     "só o resumo.")
+    soma = sum(t for _, t, _ in parados)
+    if parados and total_ctx and (soma * total_pedidos * 200 >= total_ctx or any(m for *_, m in parados)):  # 0,5% ou MCP
+        recs.append(f"Plugins ligados e sem uso nos {a.dias} dias ({', '.join(n for n, *_ in parados[:4])}) põem uns "
+                    f"{soma} tokens em cada pedido ({pct(soma * total_pedidos, total_ctx)} do contexto relido)"
+                    + (", mais as ferramentas MCP" if any(m for *_, m in parados) else "")
+                    + ". Desligue os que não vai usar tão cedo (/plugin, aba Installed; ou false no enabledPlugins do "
+                    "settings.json) e ligue de novo quando precisar.")
     print("\n".join(f"{i}. {r}" for i, r in enumerate(recs, 1)) or "Nada fora do comum neste período.")
     return 0
 

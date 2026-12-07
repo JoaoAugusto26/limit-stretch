@@ -45,7 +45,7 @@ installer set compaction near 392k. Since 2.1.334, Claude Code itself compacts n
 | Compaction point (`compactacao.py`) | Since version 2.1.334, Claude Code compacts on its own near 400k tokens on 1M models (at about 367k). The plugin works out where your session compacts (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `/autocompact` and `autoCompactWindow`, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, the Claude Code version) for the warnings, the status line and the X-ray. Earlier versions of the installer set `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=40`, which compacted near 392k when the default was near 967k; from 2.1.334 on it delays compaction, so the installer now offers to remove it. |
 | Hand-off (`passar-a-limpo` skill + session hook) | Writes the task state to `.claude/passagem.md` (up to 40 lines); after `/clear`, the new session is told to read it. Replaces the expensive `/compact` with the free `/clear`. In a session that only shares the folder, the note goes to the plugin's data folder (`CLAUDE_PLUGIN_DATA`). |
 | Status line | Model and effort, 5-hour and weekly usage (with reset time), context size next to the auto-compaction point ("contexto 120/367 mil"; the plugin's messages are in Portuguese), and whether the cache is warm. |
-| `render-mais` skill and `raio_x.py` | A usage X-ray of your own transcripts: cost by token type, full cache rewrites and why, compactions, what each tool weighed while it stayed in context, images, advisor cost, long searches in the main conversation, a simulation of compacting earlier, what the plugin itself did, and, with `--comparar`, a side-by-side with the previous period. Ends with recommendations computed from those numbers. |
+| `render-mais` skill and `raio_x.py` | A usage X-ray of your own transcripts: cost by token type, full cache rewrites and why, compactions, what each tool weighed while it stayed in context, images, advisor cost, long searches in the main conversation, a simulation of compacting earlier, what the plugin itself did, the messages of yours that cost the most, enabled plugins that went unused, and, with `--comparar`, a side-by-side with the previous period. Ends with recommendations computed from those numbers. |
 
 ## Requirements
 
@@ -100,7 +100,7 @@ Or ask Claude "why does my limit run out so fast?" and the `render-mais` skill r
 py -3 tests/teste_plugin.py
 ```
 
-165 checks: the manifests, every hook with sample and malformed input (no hook may ever surface an error), every
+170 checks: the manifests, every hook with sample and malformed input (no hook may ever surface an error), every
 hook run through the shell with `py` and with only `python3` (as on macOS and Linux), the status line, the X-ray on real and synthetic transcripts, and the installer on a test `settings.json`.
 
 The suite also runs on GitHub Actions, on Linux, macOS, and Windows (plus Python 3.9 on Linux), on every push
