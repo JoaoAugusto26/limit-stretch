@@ -108,8 +108,8 @@ and pull request: [`.github/workflows/testes.yml`](.github/workflows/testes.yml)
 
 ## License
 
-All rights reserved. The code is published for viewing only; using, copying, modifying, or selling it
-requires the author's written permission. See [LICENSE](LICENSE).
+MIT: use, copy, modify, and distribute it freely, as long as the copyright notice goes with it. See
+[LICENSE](LICENSE).
 
 ## Author
 

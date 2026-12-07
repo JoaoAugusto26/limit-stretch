@@ -110,8 +110,8 @@ e pull request: [`.github/workflows/testes.yml`](.github/workflows/testes.yml).
 
 ## Licença
 
-Todos os direitos reservados. O código está publicado só para consulta; usar, copiar, modificar ou vender exige
-autorização por escrito do autor. Veja o [LICENSE](LICENSE).
+MIT: pode usar, copiar, modificar e distribuir à vontade, desde que o aviso de copyright vá junto. Veja o
+[LICENSE](LICENSE).
 
 ## Autor
 
