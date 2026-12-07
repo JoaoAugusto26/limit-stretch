@@ -39,6 +39,7 @@ de 367 mil por padrão nos modelos de 1 milhão.
 | Regras da sessão (hook `SessionStart`) | Umas 300 palavras de preferências de economia: juntar chamadas de ferramenta independentes, ler só o necessário, delegar buscas amplas, não invalidar o cache, sugerir `/clear` quando o assunto muda. Voltam depois de `/clear` e `/compact`. |
 | Subagente `explorador` (Haiku) | Faz as buscas e leituras pesadas e devolve só um resumo, então a leitura nunca entra no contexto do modelo principal. |
 | Subagente `operario` (Sonnet) | Executa tarefas mecânicas já decididas (renomear em lote, arquivos repetitivos). |
+| Subagente `etapa` (mesmo modelo) | Faz um item independente de uma tarefa longa com o contexto pequeno (uns 12 mil tokens no começo, contra uns 49 mil do general-purpose) e devolve só um resumo. |
 | Trava de leitura (`PreToolUse` no `Read`) | Segura uma vez a leitura inteira de um arquivo com mais de 1.200 linhas ou 120 KB e sugere Grep com offset/limit. Repetir o mesmo Read deixa passar. |
 | Saída de teste mais curta (`PreToolUse` no `Bash`) | Uma rodada de testes (pytest, npm test, mvn test, gradle, go, cargo, dotnet) devolve só as últimas 150 linhas; o código de saída continua o dos testes. Só mexe em comandos simples. |
 | Screenshots em meia escala (navegador do app) | Um screenshot pedido sem escala sai em 0,5: mais ou menos um quarto dos tokens, e cada pedido seguinte relê a imagem. Zoom e escalas explícitas ficam como estão. |

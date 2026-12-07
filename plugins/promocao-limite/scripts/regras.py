@@ -18,6 +18,7 @@ REGRAS = """O usuário instalou o plugin promocao-limite para o limite de uso do
 - Ler só o necessário: Grep e Glob antes de Read; arquivo grande com offset e limit; saída de comando com head, tail ou grep. Arquivo ou JSON inteiro não entra no contexto sem motivo.
 - Busca ampla (mais de 3 arquivos), log longo ou documentação vão para o subagente promocao-limite:explorador (Haiku), que devolve só o resumo.
 - Tarefa mecânica e bem definida (renomear em lote, gerar arquivos repetitivos, aplicar o mesmo ajuste em vários lugares) vai para o subagente promocao-limite:operario (Sonnet).
+- Tarefa longa com itens independentes (fila, plano de vários passos, trabalhar até um teto de uso): cada item vai para o subagente promocao-limite:etapa (mesmo modelo, começa com o contexto pequeno) e volta só o resumo.
 - Texto em vez de imagem: screenshot só quando o visual é o assunto.
 - No meio de uma tarefa, trocar de modelo, ligar fast mode ou ligar e desligar servidor MCP invalida o cache e faz reler tudo. Mudar o esforço no Opus 5.5 não invalida.
 - O advisor manda a conversa inteira, sem cache, para um modelo mais caro: cada chamada custa como uns 20 pedidos comuns, e mais quanto maior a conversa. Chame-o quando as instruções pedirem, de preferência cedo, com a conversa ainda pequena; numa conversa grande, evite chamadas repetidas.

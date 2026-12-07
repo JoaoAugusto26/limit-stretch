@@ -140,8 +140,9 @@ def aviso_no_meio(d, estado):
                                       f"O contexto desta sessão está em {mil} mil tokens no meio de uma tarefa longa "
                                       f"({chamadas} chamadas de ferramenta neste turno" + (f"; {onde}" if onde else "")
                                       + "), e cada pedido relê tudo isso. "
-                                      "Se ainda falta muito, mande o que for independente para subagentes (o general-purpose "
-                                      "herda o modelo; busca e leitura ampla vão para o promocao-limite:explorador): eles "
+                                      "Se ainda falta muito, mande cada item independente para o subagente "
+                                      "promocao-limite:etapa (mesmo modelo, começa com o contexto pequeno; busca e "
+                                      "leitura ampla vão para o promocao-limite:explorador): eles "
                                       "trabalham com o contexto pequeno e devolvem só o resumo. Com o usuário por perto, "
                                       "sugira passar a limpo e /clear entre as etapas.")}}))
                 avisada = faixa

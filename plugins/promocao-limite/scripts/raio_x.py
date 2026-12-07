@@ -43,6 +43,11 @@ MCP_LEITURA = re.compile(r"^mcp__.+__(get_|list_|.*(read|grep|search|find|query|
 BASH_LEITURA = re.compile(r"^\s*(cat|head|tail|sed -n|grep|rg|ls|wc|git (log|show|diff|status))\b")
 CORRIDA = 4
 TURNO_LONGO = 100  # pedidos numa resposta so: de 30/11 a 07/12, os 6 turnos assim levaram 57% do custo
+# Subagente no comeco (1o pedido, medido em 07/12): explorador (6 ferramentas) 10 mil de mediana em 21; general-purpose
+# (todas as ferramentas) 49 mil em 6. A etapa tem 6 ferramentas como o explorador: conta 12 mil com folga.
+PISO_ETAPA = 12_000
+ITEM_ETAPA = 40       # pedidos por item na simulacao (com 20: 17-18% em vez de 19-20% do custo, em 7 e 14 dias)
+PASSAGEM_ETAPA = 5_000  # o que a conversa principal manda para a etapa e o resumo que volta
 SEGURADA = "Lido inteiro, ele fica no contexto"  # o guarda_leitura negou o Read: vira um tool_result com is_error
 # Uso de um plugin: ferramenta do servidor MCP dele (mcp__plugin_<plugin>_<servidor>__...), skill ou subagente
 # "<plugin>:<nome>" (Skill, Agent) ou comando digitado (<command-name>/<plugin>:<nome></command-name>).
@@ -385,6 +390,26 @@ def simular(pedidos, teto, piso=None):
     return real, sim
 
 
+def simular_etapas(qs, piso=PISO_ETAPA, item=ITEM_ETAPA):
+    """Refaz um turno longo (pedidos na ordem) como se cada bloco de item pedidos rodasse num subagente que comeca do
+    piso dele mais a passagem, e a conversa principal so mandasse o item e lesse o resumo. Devolve (cache lido real,
+    custo simulado) em US$. Otimista: nao conta o que o subagente precisaria reler para comecar cada item."""
+    qs = [q for q in qs if q["ctx"]]
+    if not qs:
+        return 0.0, 0.0
+    ent, sai, lido = preco(qs[0]["modelo"])
+    seq = [q.get("fim") or q["ctx"] for q in qs]
+    real, sim, principal = sum(seq) * lido / 1e6, 0.0, seq[0]
+    for j in range(0, len(seq), item):
+        base = seq[j]
+        for ctx in seq[j:j + item]:
+            base = min(base, ctx)  # compactou no meio do bloco: recomeca dali
+            sim += (piso + PASSAGEM_ETAPA + ctx - base) * lido / 1e6
+        principal += PASSAGEM_ETAPA // 2
+        sim += ((piso + PASSAGEM_ETAPA) * 2 * ent + 2 * principal * lido + PASSAGEM_ETAPA // 2 * sai) / 1e6
+    return real, sim
+
+
 def ajuste_compactacao():
     """CLAUDE_AUTOCOMPACT_PCT_OVERRIDE do ambiente ou do "env" do settings.json do usuario (1 a 100); None se nao tiver."""
     valor = os.environ.get("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE")
@@ -486,6 +511,7 @@ def principal():
     compactacoes = {"por tamanho": [], "ociosa": [], "pedida": []}
     imagens_por, permanencia, chamadas, plugin = Counter(), Counter(), Counter(), Counter()
     caras, usos = [], Counter()  # (custo, pedidos, mensagem, pasta) de cada mensagem do usuario; plugin -> usos
+    etapas = 0.0  # US$ que os turnos longos teriam poupado com cada item no subagente etapa (simulado)
     busca = [0, 0, 0]  # sequencias de pedidos so de leitura nas conversas principais, pedidos, contexto relido
     adv = {"n": 0, "entrada": 0, "sessoes": set(), "modelo": Counter()}  # advisor e outros modelos no meio da resposta
 
@@ -527,6 +553,9 @@ def principal():
             if qs:
                 caras.append((sum(sum(custo(q).values()) for q in qs), len(qs), texto, f.parent.name,
                               sum(q["ctx"] for q in qs) // len(qs)))
+                if len(qs) >= TURNO_LONGO:
+                    real, sim = simular_etapas(qs)
+                    etapas += real - sim
         for n, c in extra["busca"]:
             busca[0], busca[1], busca[2] = busca[0] + 1, busca[1] + n, busca[2] + c
         pisos.append((min([c for c in ctxs if c] or [0]), len(ctxs), extra["inteira"], pedidos))
@@ -832,8 +861,12 @@ def principal():
         recs.append(f"{len(turnos_longos)} mensagem(ns) viraram turnos de {TURNO_LONGO} ou mais pedidos e levaram "
                     f"{parte_longos:.0f}% do custo, com contexto médio de {mil(ctx_longos)}: cada pedido do turno relê a "
                     "conversa inteira. Numa tarefa longa (fila de itens, trabalhar até um teto de uso), comece numa "
-                    "conversa limpa (passar a limpo e /clear antes) e mande cada item independente para um subagente (o "
-                    "general-purpose herda o modelo), que trabalha com o contexto pequeno e devolve só o resumo.")
+                    "conversa limpa (passar a limpo e /clear antes) e mande cada item independente para o subagente "
+                    f"promocao-limite:etapa: ele usa o mesmo modelo, começa com uns {mil(PISO_ETAPA)} de contexto (o "
+                    "general-purpose começa com uns 49 mil, por carregar todas as ferramentas) e devolve só o resumo."
+                    + (f" Simulado nesses turnos, com um item a cada {ITEM_ETAPA} pedidos: uns "
+                       f"{etapas * 100 / total_gasto:.0f}% a menos no custo total (otimista: não conta o que cada "
+                       "item precisaria reler)." if etapas * 100 / total_gasto >= 1 else ""))
     soma = sum(t for _, t, _ in parados)
     if parados and total_ctx and (soma * total_pedidos * 200 >= total_ctx or any(m for *_, m in parados)):  # 0,5% ou MCP
         recs.append(f"Plugins ligados e sem uso nos {a.dias} dias ({', '.join(n for n, *_ in parados[:4])}) põem uns "

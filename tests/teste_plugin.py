@@ -69,12 +69,16 @@ confere(mk["plugins"][0]["name"] == pj["name"] == "promocao-limite" and (RAIZ / 
         "marketplace.json e plugin.json batem, e a fonte existe")
 comandos = [h["command"] for ev in hk["hooks"].values() for m in ev for h in m["hooks"]]
 confere(all((SCRIPTS / re.search(r"scripts/(\w+\.py)", c).group(1)).exists() for c in comandos), "todo hook aponta para script que existe")
-for md in [PLUGIN / "agents" / "explorador.md", PLUGIN / "agents" / "operario.md", PLUGIN / "skills" / "render-mais" / "SKILL.md"]:
+for md in [PLUGIN / "agents" / "explorador.md", PLUGIN / "agents" / "operario.md", PLUGIN / "agents" / "etapa.md",
+           PLUGIN / "skills" / "render-mais" / "SKILL.md"]:
     t = md.read_text(encoding="utf-8")
     confere(t.startswith("---") and re.search(r"^name: \S+", t, re.M) and re.search(r"^description: .{40,}", t, re.M),
             f"frontmatter de {md.parent.name}/{md.name}")
 confere("model: haiku" in (PLUGIN / "agents" / "explorador.md").read_text(encoding="utf-8")
         and "model: sonnet" in (PLUGIN / "agents" / "operario.md").read_text(encoding="utf-8"), "explorador Haiku, operario Sonnet")
+_etapa = (PLUGIN / "agents" / "etapa.md").read_text(encoding="utf-8")
+confere("model: inherit" in _etapa and re.search(r"^tools: Read, Edit, Write, Bash, Grep, Glob$", _etapa, re.M),
+        "etapa: mesmo modelo da conversa e só 6 ferramentas (sem MCP, para começar com o contexto pequeno)")
 
 # regras.py
 c, o = hook("regras.py", {"hook_event_name": "SessionStart", "source": "startup"})
@@ -196,8 +200,9 @@ def chamada(n, sid, extra=None):
 confere(all(chamada(160_000, "a") is None for _ in range(19)), "no meio do turno: antes da 20ª chamada, não avisa")
 o = chamada(160_000, "a")
 confere(o and o["hookSpecificOutput"]["hookEventName"] == "PostToolUse" and "160 mil" in o["systemMessage"]
-        and "20 chamadas" in o["hookSpecificOutput"]["additionalContext"] and "subagentes" in o["hookSpecificOutput"]["additionalContext"],
-        "turno longo passa de 150 mil: avisa no meio e sugere subagentes")
+        and "20 chamadas" in o["hookSpecificOutput"]["additionalContext"]
+        and "promocao-limite:etapa" in o["hookSpecificOutput"]["additionalContext"],
+        "turno longo passa de 150 mil: avisa no meio e sugere o subagente etapa")
 confere(chamada(170_000, "a") is None, "mesma faixa no meio do turno: não repete")
 confere(chamada(50_000, "a") is None and chamada(160_000, "a") is not None, "compactou no meio do turno: avisa de novo ao crescer")
 o = hook("aviso_contexto.py", {"session_id": f"meio-a-{RODADA}", "transcript_path": str(transc)})[1]  # mensagem do usuário
@@ -573,6 +578,13 @@ linhas22 += [diga("oi"), pedido("u1", 150, 200_000, 0)]
 s = raio_de("base22", linhas22)
 confere("1 mensagem(ns) viraram turnos de 100 ou mais pedidos e levaram 90% do custo, com contexto médio de 200 mil tokens" in s
         and "subagente" in s, "raio-x: turno longo que pesa vira recomendação (começar limpo e itens em subagentes)")
+_m = re.search(r"promocao-limite:etapa.*Simulado nesses turnos, com um item a cada 40 pedidos: uns (\d+)% a menos", s)
+confere(_m and 50 <= int(_m.group(1)) <= 90, "raio-x: o turno longo aponta o subagente etapa e mostra a economia simulada")
+_q = [{"ctx": c, "fim": c, "modelo": "claude-opus-5-5"} for c in [200_000] * 40 + [80_000] + [100_000] * 39]
+_real, _sim = raio_x.simular_etapas(_q)
+_r20, _s20 = raio_x.simular_etapas(_q[:20])
+confere(_sim < _real and _s20 < _r20 and raio_x.simular_etapas([]) == (0.0, 0.0),
+        "simular_etapas: blocos de 40 pedidos começam do piso da etapa, também com compactação no meio")
 confere("viraram turnos" not in raio_de("base23", linhas19), "raio-x: sem turno de 100 pedidos, sem essa recomendação")
 # raio-x: plugins ligados sem uso e sem hooks (pela pasta de instalação de cada um)
 b20 = TMP / "base20"

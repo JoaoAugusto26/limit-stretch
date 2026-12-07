@@ -68,6 +68,8 @@ economizam para ele.
 3. **Leitura barata.** Grep e Glob antes de Read; Read com offset e limit; saída de comando com head, tail ou grep.
    A leitura ampla vai para o subagente `promocao-limite:explorador` (Haiku), que devolve só o resumo.
 4. **Execução mecânica fora do Opus.** Tarefa já decidida e repetitiva vai para `promocao-limite:operario` (Sonnet).
+   Item independente de uma tarefa longa (fila, trabalhar até um teto) vai para `promocao-limite:etapa`: mesmo modelo,
+   começa com uns 12 mil tokens (o general-purpose, com todas as ferramentas, começa com uns 49 mil).
 5. **Cache preservado.** No meio da tarefa, não trocar de modelo, não ligar fast mode, não ligar ou desligar MCP.
    Mudar o esforço no Opus 5.5 não invalida o cache.
 6. **Menos imagens.** Screenshot só quando o visual é o assunto; texto da página no resto.
