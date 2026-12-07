@@ -523,7 +523,8 @@ def principal():
         for texto, ids in extra["por_mensagem"]:
             qs = [pedidos[i] for i in ids if i in pedidos]
             if qs:
-                caras.append((sum(sum(custo(q).values()) for q in qs), len(qs), texto, f.parent.name))
+                caras.append((sum(sum(custo(q).values()) for q in qs), len(qs), texto, f.parent.name,
+                              sum(q["ctx"] for q in qs) // len(qs)))
         for n, c in extra["busca"]:
             busca[0], busca[1], busca[2] = busca[0] + 1, busca[1] + n, busca[2] + c
         pisos.append((min([c for c in ctxs if c] or [0]), len(ctxs), extra["inteira"], pedidos))
@@ -691,12 +692,13 @@ def principal():
         print(f"| {pasta[:40]} | {sid} | {n} | {mil(med)} | {mil(mx)} | {mil(tot)} |")
     if caras and total_gasto:
         print("\n## Mensagens suas que mais custaram\n")
-        print("Cada mensagem soma os pedidos até a próxima: as idas e voltas de ferramenta da resposta a ela.\n")
-        print("| Mensagem | Pasta | Pedidos | Parte do custo |")
-        print("|---|---|---|---|")
-        for c, n, texto, pasta in sorted(caras, key=lambda x: -x[0])[:5]:
+        print("Cada mensagem soma os pedidos até a próxima: as idas e voltas de ferramenta da resposta a ela. Muitos "
+              "pedidos pedem menos idas e voltas; contexto médio alto pede passar a limpo e /clear entre as etapas.\n")
+        print("| Mensagem | Pasta | Pedidos | Contexto médio | Parte do custo |")
+        print("|---|---|---|---|---|")
+        for c, n, texto, pasta, ctx in sorted(caras, key=lambda x: -x[0])[:5]:
             pasta = pasta if len(pasta) <= 30 else "…" + pasta[-29:]  # o fim do nome e o que distingue a pasta
-            print(f"| {texto} | {pasta} | {n} | {pct(c, total_gasto)} |")
+            print(f"| {texto} | {pasta} | {n} | {mil(ctx)} | {pct(c, total_gasto)} |")
     # Plugins parados: so sem --projeto, que deixaria de fora o uso nas outras pastas
     parados = [] if a.projeto else plugins_parados(usos)
     if parados:

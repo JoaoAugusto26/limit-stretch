@@ -540,7 +540,7 @@ linhas19 = [pedido("q0", 0, 0, 900_000), diga("barata"), pedido("q1", 1, 60_000,
 linhas19 += [pedido(f"q{i}", i, 300_000, 0) for i in range(2, 6)]
 linhas19 += [diga("<system-reminder>só aviso</system-reminder>"), pedido("q6", 20, 60_000, 0)]
 s = raio_de("base19", linhas19)
-confere("## Mensagens suas que mais custaram" in s and "| /codex:rescue conserta / tudo | D--t | 4 |" in s
+confere("## Mensagens suas que mais custaram" in s and "| /codex:rescue conserta / tudo | D--t | 4 | 300 mil tokens |" in s
         and "| barata | D--t | 1 |" in s and "| (aviso automático, sem texto seu) | D--t | 1 |" in s
         and s.index("/codex:rescue conserta") < s.index("| barata |"),
         "raio-x: mensagens que mais custaram, com o comando digitado, a ordem pelo custo e sem o pedido de antes delas")
