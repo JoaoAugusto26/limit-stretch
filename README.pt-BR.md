@@ -1,5 +1,9 @@
 # promocao-limite
 
+[![testes](https://github.com/JoaoAugusto26/promocao-limite/actions/workflows/testes.yml/badge.svg)](https://github.com/JoaoAugusto26/promocao-limite/actions/workflows/testes.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)
+
 [English](README.md) | **Português**
 
 Um plugin do Claude Code que faz o seu limite de uso render mais **sem baixar o modelo nem o nível de esforço**. Ele
@@ -39,7 +43,7 @@ de 367 mil por padrão nos modelos de 1 milhão.
 | Regras da sessão (hook `SessionStart`) | Umas 300 palavras de preferências de economia: juntar chamadas de ferramenta independentes, ler só o necessário, delegar buscas amplas, não invalidar o cache, sugerir `/clear` quando o assunto muda. Voltam depois de `/clear` e `/compact`. |
 | Subagente `explorador` (Haiku) | Faz as buscas e leituras pesadas e devolve só um resumo, então a leitura nunca entra no contexto do modelo principal. |
 | Subagente `operario` (Sonnet) | Executa tarefas mecânicas já decididas (renomear em lote, arquivos repetitivos). |
-| Subagente `etapa` (mesmo modelo) | Faz um item independente de uma tarefa longa com o contexto pequeno (uns 12 mil tokens no começo, contra uns 49 mil do general-purpose) e devolve só um resumo. |
+| Subagente `etapa` (mesmo modelo) | Faz um item independente de uma tarefa longa com o contexto pequeno (uns 10 mil tokens no começo, contra uns 49 mil do general-purpose) e devolve só um resumo. |
 | Trava de leitura (`PreToolUse` no `Read`) | Segura uma vez a leitura inteira de um arquivo com mais de 1.200 linhas ou 120 KB e sugere Grep com offset/limit. Repetir o mesmo Read deixa passar. |
 | Saída de teste mais curta (`PreToolUse` no `Bash`) | Uma rodada de testes (pytest, npm test, mvn test, gradle, go, cargo, dotnet) devolve só as últimas 150 linhas; o código de saída continua o dos testes. Só mexe em comandos simples. |
 | Screenshots em meia escala (navegador do app) | Um screenshot pedido sem escala sai em 0,5: mais ou menos um quarto dos tokens, e cada pedido seguinte relê a imagem. Zoom e escalas explícitas ficam como estão. |
@@ -59,7 +63,43 @@ de 367 mil por padrão nos modelos de 1 milhão.
 
 ## Instalar
 
-Na pasta `Promocao-limite` (no Mac e no Linux, use `python3` no lugar de `py -3`, aqui e nos comandos abaixo):
+### Pelo GitHub
+
+No Claude Code:
+
+```
+/plugin marketplace add JoaoAugusto26/promocao-limite
+/plugin install promocao-limite@promocao-limite
+```
+
+Ou no terminal:
+
+```
+claude plugin marketplace add JoaoAugusto26/promocao-limite
+claude plugin install promocao-limite@promocao-limite
+```
+
+Vale a partir da próxima sessão (ou depois de `/reload-plugins`). Plugin não consegue pôr a linha de status: veja
+[Linha de status](#linha-de-status), abaixo.
+
+Para atualizar (em marketplace de terceiros, a atualização automática vem desligada):
+
+```
+claude plugin marketplace update promocao-limite
+claude plugin update promocao-limite@promocao-limite
+```
+
+Para desinstalar:
+
+```
+claude plugin uninstall promocao-limite@promocao-limite
+claude plugin marketplace remove promocao-limite
+```
+
+### Por um clone, com o instalador
+
+Clone o repositório e, dentro da pasta dele (no Mac e no Linux, use `python3` no lugar de `py -3`, aqui e nos
+comandos abaixo):
 
 ```
 py -3 instalar.py
@@ -68,13 +108,21 @@ py -3 instalar.py
 O instalador registra a pasta como marketplace de plugins em `~/.claude/settings.json`, ativa o plugin,
 oferece a linha de status (e tirar o antigo `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=40`, se uma versão anterior o pôs) e
 faz backup do `settings.json` antes. Vale a partir da próxima
-sessão (ou depois de `/reload-plugins`). Para desfazer: `py -3 instalar.py --remover`.
+sessão (ou depois de `/reload-plugins`). O plugin roda do próprio clone, então um `git pull` o atualiza. Para
+desfazer: `py -3 instalar.py --remover`.
 
-Com a CLI `claude`, o caminho oficial também funciona:
+Use um caminho ou o outro: os dois registram um marketplace chamado `promocao-limite`.
 
-```
-claude plugin marketplace add "<caminho da pasta Promocao-limite>"
-claude plugin install promocao-limite@promocao-limite
+### Linha de status
+
+O instalador oferece. Pelo caminho do GitHub, ponha você mesmo no `~/.claude/settings.json`, apontando para o
+`statusline.py` de um clone deste repositório (no Windows, `py -3` no lugar de `python3`):
+
+```json
+"statusLine": {
+  "type": "command",
+  "command": "python3 -I -S \"/caminho/para/promocao-limite/plugins/promocao-limite/scripts/statusline.py\""
+}
 ```
 
 ## Raio-x do uso
@@ -101,13 +149,19 @@ Ou pergunte ao Claude "por que meu limite acaba tão rápido?": a skill `render-
 py -3 tests/teste_plugin.py
 ```
 
-São 180 verificações: os manifestos, cada hook com entrada de exemplo e com entrada malformada (nenhum hook pode
+São mais de 180 verificações: os manifestos, cada hook com entrada de exemplo e com entrada malformada (nenhum hook pode
 mostrar erro), cada hook rodando pelo shell com o `py` e só com o `python3` (como no Mac e no Linux), a linha de
 status, o raio-x em transcrições reais e sintéticas, e o instalador num `settings.json` de
 teste.
 
 A bateria também roda no GitHub Actions, num Linux, num Mac e num Windows (e no Python 3.9 no Linux), a cada envio
 e pull request: [`.github/workflows/testes.yml`](.github/workflows/testes.yml).
+
+## Contribuir
+
+Issues e pull requests são bem-vindos. Rode a bateria de testes antes de abrir um pull request: ela tem de terminar
+com `FALHAS: nenhuma`. A cada versão, suba o `version` do `plugin.json` e escreva a entrada no
+[CHANGELOG.md](CHANGELOG.md): o Claude Code só entrega a atualização quando a versão muda.
 
 ## Licença
 

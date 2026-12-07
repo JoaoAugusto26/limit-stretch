@@ -1,5 +1,9 @@
 # promocao-limite
 
+[![testes](https://github.com/JoaoAugusto26/promocao-limite/actions/workflows/testes.yml/badge.svg)](https://github.com/JoaoAugusto26/promocao-limite/actions/workflows/testes.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)
+
 **English** | [Português](README.pt-BR.md)
 
 A Claude Code plugin that makes your usage limit go further **without lowering the model or the effort level**.
@@ -7,6 +11,7 @@ It cuts what burns the limit without improving the answer: bloated context, huge
 trips, and expensive reading done by the expensive model.
 
 > Full measurements and details (in Portuguese): [LEIAME.md](LEIAME.md).
+> The plugin speaks Portuguese: its messages, skills and code comments are in Portuguese.
 > Independent project. Not affiliated with or endorsed by Anthropic.
 
 ## What it does and what it doesn't
@@ -38,7 +43,7 @@ installer set compaction near 392k. Since 2.1.334, Claude Code itself compacts n
 | Session rules (`SessionStart` hook) | About 300 words of saving preferences: batch independent tool calls, read only what's needed, delegate wide searches, don't invalidate the cache, suggest `/clear` when the topic changes. Re-added after `/clear` and `/compact`. |
 | `explorador` subagent (Haiku) | Does heavy searching and reading and returns only a summary, so the reading never enters the main model's context. |
 | `operario` subagent (Sonnet) | Runs mechanical, already-decided tasks (batch renames, repetitive files). |
-| `etapa` subagent (same model) | Runs one independent item of a long task with a small context (about 12k tokens at the start, versus about 49k for general-purpose) and returns only a summary. |
+| `etapa` subagent (same model) | Runs one independent item of a long task with a small context (about 10k tokens at the start, versus about 49k for general-purpose) and returns only a summary. |
 | Read guard (`PreToolUse` on `Read`) | Holds a whole-file read of a file over 1,200 lines or 120 KB once and suggests Grep with offset/limit. Repeating the same Read lets it through. |
 | Shorter test output (`PreToolUse` on `Bash`) | A test run (pytest, npm test, mvn test, gradle, go, cargo, dotnet) returns only the last 150 lines; the exit code stays the tests'. Only touches simple commands. |
 | Half-scale screenshots (in-app browser) | A screenshot requested without a scale comes out at 0.5: about a quarter of the tokens, and every later request rereads it. Zoom and explicit scales are left alone. |
@@ -58,8 +63,43 @@ installer set compaction near 392k. Since 2.1.334, Claude Code itself compacts n
 
 ## Install
 
-From the `Promocao-limite` folder (on macOS and Linux, use `python3` instead of `py -3`, here and in the commands
-below):
+### From GitHub
+
+In Claude Code:
+
+```
+/plugin marketplace add JoaoAugusto26/promocao-limite
+/plugin install promocao-limite@promocao-limite
+```
+
+Or in a terminal:
+
+```
+claude plugin marketplace add JoaoAugusto26/promocao-limite
+claude plugin install promocao-limite@promocao-limite
+```
+
+It takes effect in the next session (or after `/reload-plugins`). Plugins cannot set the status line: see
+[Status line](#status-line) below.
+
+To update (automatic updates are off by default for third-party marketplaces):
+
+```
+claude plugin marketplace update promocao-limite
+claude plugin update promocao-limite@promocao-limite
+```
+
+To uninstall:
+
+```
+claude plugin uninstall promocao-limite@promocao-limite
+claude plugin marketplace remove promocao-limite
+```
+
+### From a clone, with the installer
+
+Clone the repository and, inside its folder (on macOS and Linux, use `python3` instead of `py -3`, here and in the
+commands below):
 
 ```
 py -3 instalar.py
@@ -68,13 +108,21 @@ py -3 instalar.py
 The installer registers the folder as a plugin marketplace in `~/.claude/settings.json`, enables the
 plugin, offers the status line (and to remove the old `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=40`, if an earlier version
 set it), and backs up `settings.json` first. It takes effect in the next
-session (or after `/reload-plugins`). To undo: `py -3 instalar.py --remover`.
+session (or after `/reload-plugins`). The plugin runs from the clone itself, so `git pull` updates it. To undo:
+`py -3 instalar.py --remover`.
 
-With the `claude` CLI, the official way also works:
+Use one route or the other: both register a marketplace named `promocao-limite`.
 
-```
-claude plugin marketplace add "<path to the Promocao-limite folder>"
-claude plugin install promocao-limite@promocao-limite
+### Status line
+
+The installer offers it. With the GitHub route, add it to `~/.claude/settings.json` yourself, pointing at
+`statusline.py` in a clone of this repository (on Windows, `py -3` instead of `python3`):
+
+```json
+"statusLine": {
+  "type": "command",
+  "command": "python3 -I -S \"/path/to/promocao-limite/plugins/promocao-limite/scripts/statusline.py\""
+}
 ```
 
 ## Usage X-ray
@@ -101,11 +149,17 @@ Or ask Claude "why does my limit run out so fast?" and the `render-mais` skill r
 py -3 tests/teste_plugin.py
 ```
 
-180 checks: the manifests, every hook with sample and malformed input (no hook may ever surface an error), every
+More than 180 checks: the manifests, every hook with sample and malformed input (no hook may ever surface an error), every
 hook run through the shell with `py` and with only `python3` (as on macOS and Linux), the status line, the X-ray on real and synthetic transcripts, and the installer on a test `settings.json`.
 
 The suite also runs on GitHub Actions, on Linux, macOS, and Windows (plus Python 3.9 on Linux), on every push
 and pull request: [`.github/workflows/testes.yml`](.github/workflows/testes.yml).
+
+## Contributing
+
+Issues and pull requests are welcome. Run the test suite before opening a pull request: it must end with
+`FALHAS: nenhuma` ("failures: none"). Bump `version` in `plugin.json` and add an entry to
+[CHANGELOG.md](CHANGELOG.md) for every release, since Claude Code only delivers an update when the version changes.
 
 ## License
 

@@ -1,0 +1,25 @@
+# Changelog
+
+Notable changes to the plugin. Versions follow [Semantic Versioning](https://semver.org/). Claude Code only delivers
+an update when `version` in [`plugin.json`](plugins/promocao-limite/.claude-plugin/plugin.json) changes.
+
+## [1.1.0] - 2026-12-07
+
+### Added
+- `etapa` subagent (same model, 6 tools, no MCP): runs one independent item of a long task starting from about 10k
+  tokens of context (measured at 9.1k on its first request) and returns only a summary.
+- Context warning in the middle of a long turn (from the 20th tool call on), once per band.
+- X-ray: the user messages that cost the most (with their average context), enabled plugins that went unused, and a
+  simulation of running the items of long turns in `etapa` subagents, with recommendations for long turns.
+- `render-mais` skill: fixed per-request floor and background spending, as shown on the Manage costs page.
+- Install straight from GitHub (`/plugin marketplace add JoaoAugusto26/promocao-limite`), update and uninstall
+  instructions, this changelog, and repository links in the manifests.
+
+### Changed
+- License changed to MIT.
+
+## [1.0.0] - 2026-12-05
+
+First version: session rules (`SessionStart` hook), `explorador` (Haiku) and `operario` (Sonnet) subagents, read
+guard, shorter test output, half-scale screenshots, context and cold-cache warnings, compaction point, `passar-a-limpo`
+hand-off skill, status line, `render-mais` skill with the usage X-ray (`raio_x.py`), and installer.

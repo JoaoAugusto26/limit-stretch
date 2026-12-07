@@ -1,6 +1,6 @@
-# Promocao-limite
+# promocao-limite
 
-Um plugin do Claude Code que faz o limite de uso render mais **sem tirar o Opus 5.5 do esforço máximo**.
+Um plugin do Claude Code que faz o limite de uso render mais **sem baixar o modelo nem o esforço**.
 
 > Resumo: [README.pt-BR.md](README.pt-BR.md). In English: [README.md](README.md).
 
@@ -52,7 +52,7 @@ que pensando.
 | Regras no começo da sessão (hook `SessionStart`) | Umas 300 palavras com as preferências de economia: juntar chamadas independentes, ler só o necessário, delegar leitura ampla, não invalidar o cache, sugerir `/clear` quando o assunto mudar. Volta depois de `/clear` e `/compact`. |
 | Subagente `explorador` (Haiku) | Faz a busca e a leitura pesada (muitos arquivos, logs, documentação) e devolve só o resumo. A leitura não passa pelo contexto do Opus. |
 | Subagente `operario` (Sonnet) | Executa tarefa mecânica já decidida (renomear em lote, gerar arquivos repetitivos). |
-| Subagente `etapa` (mesmo modelo) | Faz um item independente de uma tarefa longa com o contexto pequeno (uns 12 mil tokens no começo, contra uns 49 mil do general-purpose) e devolve só o resumo. |
+| Subagente `etapa` (mesmo modelo) | Faz um item independente de uma tarefa longa com o contexto pequeno (uns 10 mil tokens no começo, contra uns 49 mil do general-purpose) e devolve só o resumo. |
 | Guarda de leitura (hook no `Read`) | Segura a leitura inteira de arquivo com mais de 1.200 linhas ou 120 KB e sugere Grep com offset/limit. Repetir o mesmo Read libera. |
 | Saída de teste encurtada (hook no `Bash`) | A bateria de testes (pytest, npm test, mvn test, gradle, go, cargo, dotnet) devolve só as últimas 150 linhas, onde estão as falhas e o resumo. O código de saída continua o dos testes. É uma rede de segurança: só mexe em comando simples, sem `\|`, `;` ou `&&`. Na semana de 28/11 o Claude já cortou a saída sozinho em 3.081 das 3.443 execuções de teste, e só 6 passaram de 150 linhas. |
 | Screenshot em meia escala (hook no navegador do app) | Screenshot pedido sem escala sai em 0,5: um quarto dos pixels, perto de um quarto dos tokens, e a imagem é relida em todos os pedidos seguintes. Zoom e escala explícita ficam como estão. |
@@ -75,7 +75,12 @@ Hooks, em code.claude.com/docs) e do que foi medido nas transcrições salvas pe
 
 ## Instalar
 
-Na pasta `Promocao-limite` (no Mac e no Linux, use `python3` no lugar de `py -3`, aqui e nos comandos abaixo):
+Pelo GitHub, no Claude Code: `/plugin marketplace add JoaoAugusto26/promocao-limite` e depois
+`/plugin install promocao-limite@promocao-limite` (atualizar, desinstalar e a linha de status: veja o
+[README.pt-BR.md](README.pt-BR.md#instalar)).
+
+Por um clone, dentro da pasta do repositório (no Mac e no Linux, use `python3` no lugar de `py -3`, aqui e nos
+comandos abaixo):
 
 ```
 py -3 instalar.py
@@ -90,11 +95,7 @@ O instalador:
 
 Vale a partir da próxima sessão (ou de `/reload-plugins`). Para desfazer: `py -3 instalar.py --remover`.
 
-Com o comando `claude` no terminal, o caminho oficial também funciona:
-```
-claude plugin marketplace add "<caminho da pasta Promocao-limite>"
-claude plugin install promocao-limite@promocao-limite
-```
+Use um caminho ou o outro: os dois registram um marketplace chamado `promocao-limite`.
 
 ## Ajustes
 
@@ -117,7 +118,7 @@ mudança que mais faz o limite render.
 py -3 tests/teste_plugin.py
 ```
 
-São 180 verificações: os manifestos, cada hook com entradas de exemplo (inclusive caminho com acento) e com entradas
+São mais de 180 verificações: os manifestos, cada hook com entradas de exemplo (inclusive caminho com acento) e com entradas
 estranhas (JSON em lista, campo nulo ou de outro tipo, variável de ambiente inválida: nenhum hook pode virar erro na
 tela), cada hook rodando pelo shell com o `py` e só com o `python3` (como no Mac e no Linux), a linha de status (também com campos faltando ou em outro formato), o raio-x nas conversas reais e em
 transcrições falsas (peso dos tokens, cache reescrito, compactações, simulação de compactar, o que o plugin fez, mensagens que mais custaram, plugins parados) e o instalador num

@@ -44,8 +44,8 @@ BASH_LEITURA = re.compile(r"^\s*(cat|head|tail|sed -n|grep|rg|ls|wc|git (log|sho
 CORRIDA = 4
 TURNO_LONGO = 100  # pedidos numa resposta so: de 30/11 a 07/12, os 6 turnos assim levaram 57% do custo
 # Subagente no comeco (1o pedido, medido em 07/12): explorador (6 ferramentas) 10 mil de mediana em 21; general-purpose
-# (todas as ferramentas) 49 mil em 6. A etapa tem 6 ferramentas como o explorador: conta 12 mil com folga.
-PISO_ETAPA = 12_000
+# (todas as ferramentas) 49 mil em 6. A etapa de verdade comecou com 9,1 mil (07/12, 1 caso): conta 10 mil com folga.
+PISO_ETAPA = 10_000
 ITEM_ETAPA = 40       # pedidos por item na simulacao (com 20: 17-18% em vez de 19-20% do custo, em 7 e 14 dias)
 PASSAGEM_ETAPA = 5_000  # o que a conversa principal manda para a etapa e o resumo que volta
 SEGURADA = "Lido inteiro, ele fica no contexto"  # o guarda_leitura negou o Read: vira um tool_result com is_error

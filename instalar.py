@@ -1,7 +1,7 @@
 """
 instalar.py - Liga o plugin promocao-limite no Claude Code deste PC, sem precisar do comando `claude`.
 
-Uso, dentro da pasta Promocao-limite (no Mac e no Linux, python3 no lugar de py -3):
+Uso, dentro da pasta do repositório (no Mac e no Linux, python3 no lugar de py -3):
   py -3 instalar.py               registra esta pasta como loja de plugins, liga o plugin e oferece a linha de status
   py -3 instalar.py --remover     desfaz tudo o que o instalador pôs (a linha de status só se for a dele)
 
@@ -131,7 +131,7 @@ def main():
     a = p.parse_args()
     caminho = Path(a.settings) if a.settings else Path.home() / ".claude" / "settings.json"
     if not (AQUI / ".claude-plugin" / "marketplace.json").exists():
-        sys.exit("Rode o instalar.py de dentro da pasta Promocao-limite.")
+        sys.exit("Rode o instalar.py de dentro da pasta do repositório promocao-limite.")
     return remover(caminho) if a.remover else instalar(caminho)
 
 

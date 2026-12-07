@@ -1,10 +1,24 @@
 {
   "name": "promocao-limite",
-  "version": "1.0.0",
-  "description": "Faz o limite de uso do Claude Code render mais mantendo o Opus 5.5 no esforço máximo: corta o que gasta sem ajudar (contexto inchado, saídas enormes, idas e voltas à toa, leitura cara feita pelo modelo caro).",
+  "version": "1.1.0",
+  "description": "Faz o limite de uso do Claude Code render mais sem baixar o modelo nem o esforço: corta o que gasta sem ajudar (contexto inchado, saídas enormes, idas e voltas à toa, leitura cara feita pelo modelo caro).",
   "author": {
-    "name": "João Augusto"
+    "name": "João Augusto",
+    "url": "https://github.com/JoaoAugusto26"
   },
+  "homepage": "https://github.com/JoaoAugusto26/promocao-limite",
+  "repository": "https://github.com/JoaoAugusto26/promocao-limite",
   "license": "MIT",
-  "keywords": ["economia", "limite de uso", "tokens", "contexto"]
+  "keywords": [
+    "economia",
+    "limite de uso",
+    "tokens",
+    "contexto",
+    "usage limit",
+    "token usage",
+    "context",
+    "cache",
+    "hooks",
+    "subagents"
+  ]
 }

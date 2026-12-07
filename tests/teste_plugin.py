@@ -67,6 +67,12 @@ pj = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="
 hk = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
 confere(mk["plugins"][0]["name"] == pj["name"] == "promocao-limite" and (RAIZ / mk["plugins"][0]["source"]).is_dir(),
         "marketplace.json e plugin.json batem, e a fonte existe")
+# O Claude Code só entrega uma atualização quando a versão do plugin.json muda: ela tem de estar no CHANGELOG, e a
+# entrada do marketplace não pode trazer outra.
+confere(re.fullmatch(r"\d+\.\d+\.\d+", pj.get("version", "")) and pj.get("homepage") and pj.get("repository")
+        and mk["plugins"][0].get("version", pj.get("version")) == pj.get("version")
+        and f"## [{pj.get('version')}]" in (RAIZ / "CHANGELOG.md").read_text(encoding="utf-8"),
+        "plugin.json com versão semver, homepage e repository, e a versão está no CHANGELOG.md")
 comandos = [h["command"] for ev in hk["hooks"].values() for m in ev for h in m["hooks"]]
 confere(all((SCRIPTS / re.search(r"scripts/(\w+\.py)", c).group(1)).exists() for c in comandos), "todo hook aponta para script que existe")
 for md in [PLUGIN / "agents" / "explorador.md", PLUGIN / "agents" / "operario.md", PLUGIN / "agents" / "etapa.md",
