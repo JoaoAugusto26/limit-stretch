@@ -1,5 +1,5 @@
 {
-  "description": "promocao-limite: regras no começo da sessão, guarda de leitura de arquivo grande, saída de teste encurtada e aviso de contexto grande, screenshot do navegador em meia escala.",
+  "description": "promocao-limite: regras no começo da sessão, guarda de leitura de arquivo grande, saída de teste encurtada e aviso de contexto grande (na mensagem e no meio de um turno longo), screenshot do navegador em meia escala.",
   "hooks": {
     "SessionStart": [
       {
@@ -55,6 +55,18 @@
             "type": "command",
             "command": "if command -v py >/dev/null 2>&1; then py -3 -I -S \"${CLAUDE_PLUGIN_ROOT}/scripts/aviso_contexto.py\"; else python3 -I -S \"${CLAUDE_PLUGIN_ROOT}/scripts/aviso_contexto.py\"; fi",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v py >/dev/null 2>&1; then py -3 -I -S \"${CLAUDE_PLUGIN_ROOT}/scripts/aviso_contexto.py\"; else python3 -I -S \"${CLAUDE_PLUGIN_ROOT}/scripts/aviso_contexto.py\"; fi",
+            "timeout": 10,
+            "onFailure": "continue"
           }
         ]
       }

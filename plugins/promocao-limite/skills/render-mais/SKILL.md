@@ -47,7 +47,8 @@ py -3 "<base desta skill>/../../scripts/raio_x.py" --dias 7
   avisos para ler a passagem, leituras inteiras de arquivo grande seguradas, baterias de testes encurtadas e
   screenshots do navegador reduzidos;
 - as mensagens dele que mais custaram: cada uma soma os pedidos até a próxima (as idas e voltas da resposta).
-  Mostra que tipo de pedido pesa (na semana até 07/12, "leia o whatsapp e continue até 70%" levou 17% do custo);
+  Mostra que tipo de pedido pesa (na semana até 07/12, um pedido de trabalho sozinho até um teto de uso levou 17% do
+  custo, em 343 pedidos com 259 mil de contexto médio);
 - os plugins ligados sem uso no período e sem hooks, com os tokens que as skills, os subagentes e os comandos deles
   põem em cada pedido. Só recomenda desligar quando isso passa de 0,5% do contexto relido ou o plugin tem servidor MCP.
 
@@ -78,8 +79,9 @@ economizam para ele.
    custa menos no começo da tarefa; numa conversa grande, passe a limpo e chame depois do /clear.
 10. **Piso fixo.** Em todo pedido entram o sistema, as ferramentas, as skills e o CLAUDE.md: uns 78 mil tokens, 27%
    do contexto relido (raio-x de 14 dias, 07/12). As ferramentas MCP ficam adiadas por padrão (só o nome entra até
-   serem usadas), salvo as que o servidor marca para carregar sempre: no app desktop, as do navegador embutido, dos
-   artefatos e das visualizações somaram uns 25 mil tokens por pedido (07/12), e a documentação não diz como adiá-las.
+   serem usadas), salvo as que o servidor marca para carregar sempre. Numa sessão do app desktop medida em 07/12
+   (`/context` ou `get_usage`), as ferramentas MCP carregadas somavam uns 25 mil tokens por pedido sem nada no
+   settings.json forçando isso: vinham dos servidores do próprio app, e a documentação não diz como adiá-los.
    O que dá para tirar: plugin parado (o raio-x lista os que ficaram sem uso) e servidor MCP sem uso (`/mcp`). Quando
    houver CLI (gh, git, aws), ela custa menos que um servidor MCP, porque não põe ferramentas no contexto.
 
@@ -91,7 +93,9 @@ economizam para ele.
   continua o dos testes.
 - **Screenshots do navegador do app:** sem escala dada, saem em meia escala (perto de 1/4 dos tokens). Para ler
   texto pequeno, use `zoom` na região em vez de um screenshot cheio.
-- **Contexto grande:** ao passar de 150 mil tokens, ele recebe um aviso. O seguinte é o aviso de compactação próxima,
+- **Contexto grande:** ao passar de 150 mil tokens, ele recebe um aviso. Num turno longo (trabalho sozinho, fila de
+  itens), o aviso também vem no meio dele, a partir da 20ª chamada de ferramenta, e sugere subagentes para o que
+  for independente. O seguinte é o aviso de compactação próxima,
   em 80% do ponto da compactação automática (293 mil no padrão, que compacta perto de 367 mil): se a tarefa continua,
   passar a limpo e dar /clear antes do resumo automático. Com a janela de 1 milhão, as faixas são 150, 300 e 500 mil, e
   o aviso de compactação próxima vem perto de 774 mil.

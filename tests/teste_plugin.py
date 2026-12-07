@@ -187,6 +187,25 @@ o = usa(320_000)
 confere(o is not None and "mais de 1 h" in o["systemMessage"] and "Passe a limpo antes" in o["systemMessage"],
         "faixa nova (300 mil): avisa de novo e lembra de passar a limpo antes de uma pausa longa")
 confere(usa(50_000) is None and usa(160_000) is not None, "depois de compactar, volta a avisar")
+# No meio de um turno longo (PostToolUse): só a partir da 20ª chamada, uma vez por faixa, com estado próprio
+def chamada(n, sid, extra=None):
+    transc.write_text(json.dumps({"type": "assistant", "message": {"usage": {"input_tokens": 10, "cache_read_input_tokens": n,
+                                                                             "cache_creation_input_tokens": 0}}}) + "\n", encoding="utf-8")
+    return hook("aviso_contexto.py", dict({"session_id": f"meio-{sid}-{RODADA}", "transcript_path": str(transc),
+                                           "hook_event_name": "PostToolUse"}, **(extra or {})))[1]
+confere(all(chamada(160_000, "a") is None for _ in range(19)), "no meio do turno: antes da 20ª chamada, não avisa")
+o = chamada(160_000, "a")
+confere(o and o["hookSpecificOutput"]["hookEventName"] == "PostToolUse" and "160 mil" in o["systemMessage"]
+        and "20 chamadas" in o["hookSpecificOutput"]["additionalContext"] and "subagentes" in o["hookSpecificOutput"]["additionalContext"],
+        "turno longo passa de 150 mil: avisa no meio e sugere subagentes")
+confere(chamada(170_000, "a") is None, "mesma faixa no meio do turno: não repete")
+confere(chamada(50_000, "a") is None and chamada(160_000, "a") is not None, "compactou no meio do turno: avisa de novo ao crescer")
+o = hook("aviso_contexto.py", {"session_id": f"meio-a-{RODADA}", "transcript_path": str(transc)})[1]  # mensagem do usuário
+confere(o is not None and o["hookSpecificOutput"]["hookEventName"] == "UserPromptSubmit",
+        "o aviso do meio do turno não engole o da próxima mensagem")
+confere(chamada(320_000, "a") is None, "mensagem nova zera o contador do turno")
+confere(all(chamada(320_000, "b", {"agent_id": "x"}) is None for _ in range(25)) and chamada(320_000, "b") is None,
+        "chamada de dentro de um subagente não avisa nem conta para o turno")
 def usa_advisor(topo, fim, sid):  # resposta que chamou o advisor: o topo do "usage" soma as duas leituras do principal
     transc.write_text(json.dumps({"type": "assistant", "message": {"usage": {"input_tokens": 4, "cache_read_input_tokens": topo,
         "cache_creation_input_tokens": 0, "iterations": [
@@ -473,6 +492,8 @@ s = raio_de("base13", [anexo("hook_success", None, content=regras_json, stdout=r
                        anexo("hook_additional_context", 3, content=["O cache da conversa expirou (mais de 1 hora parada)"]),
                        anexo("hook_additional_context", 3, content=["O contexto desta sessão está em 320 mil tokens, "
                                                                     "perto da compactação automática (392 mil)."]),
+                       anexo("hook_additional_context", 3, hookEvent="PostToolUse", content=[
+                           "O contexto desta sessão está em 160 mil tokens no meio de uma tarefa longa (20 chamadas)"]),
                        anexo("edited_text_file", 4, snippet="O contexto desta sessão / Lido inteiro, ele fica no contexto"),
                        anexo("hook_success", 4, hookName="PreToolUse:Bash", stdout=json.dumps({"hookSpecificOutput": {
                            "updatedInput": {"command": "set -o pipefail; ( pytest -q ) 2>&1 | tail -n 150"}}})),
@@ -489,7 +510,8 @@ s = raio_de("base13", [anexo("hook_success", None, content=regras_json, stdout=r
                       + resultado("hn", "Read", "x")[:1] + [json.dumps({"type": "user", "message": {"content": [{
                           "type": "tool_result", "tool_use_id": "hn", "is_error": True, "content": negado}]}}),
                           pedido("h1", 9, 60_000, 0)])
-confere("- 1 começo(s) de sessão com as regras" in s and "- 2 aviso(s) de contexto grande (1 perto da compactação automática)" in s
+confere("- 1 começo(s) de sessão com as regras" in s
+        and "- 3 aviso(s) de contexto grande (1 perto da compactação automática, 1 no meio de um turno longo)" in s
         and "- 1 aviso(s) de cache frio" in s and "- 1 leitura(s) inteira(s) de arquivo grande segurada(s)" in s
         and "- 1 bateria(s) de testes com a saída encurtada" in s and "- 1 chamada(s) de screenshot do navegador" in s
         and "passagem gravada" not in s and "Nada registrado" not in s,

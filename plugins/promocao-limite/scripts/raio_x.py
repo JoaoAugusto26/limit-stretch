@@ -34,7 +34,8 @@ PEQUENO = 2_000      # resultado de ferramenta abaixo disto (tokens, em media) j
 MARCAS_PLUGIN = (("regras", "promocao-limite para o limite"), ("passagem", "Passagem de trabalho: uma sess"),
                  ("faixa", "O contexto desta sess"), ("cache frio", "O cache da conversa expirou"),
                  ("testes", "set -o pipefail; ( "),  # o encurtar_testes: o updatedInput fica no stdout do PreToolUse
-                 ("perto", "perto da compacta"))  # aviso de compactacao proxima (tambem conta como faixa)
+                 ("perto", "perto da compacta"),  # aviso de compactacao proxima (tambem conta como faixa)
+                 ("meio", "no meio de uma tarefa longa"))  # aviso no meio de um turno longo (PostToolUse; tambem faixa)
 # Busca na conversa principal: pedido em que todas as chamadas de ferramenta so leem. Sequencia de CORRIDA ou mais
 # deles seguidos e o que o subagente explorador faria com o contexto pequeno.
 LEITURA = {"Read", "Grep", "Glob", "WebFetch", "WebSearch"}
@@ -720,8 +721,10 @@ def principal():
     print("\n## O que o plugin fez no período\n")
     feitos = [(plugin["regras"], "começo(s) de sessão com as regras de economia (início, /clear ou compactação)"),
               (plugin["passagem"], "aviso(s) para ler a passagem gravada"),
-              (plugin["faixa"], "aviso(s) de contexto grande" + (f" ({plugin['perto']} perto da compactação "
-                                                                 "automática)" if plugin["perto"] else "")),
+              (plugin["faixa"], "aviso(s) de contexto grande" + (" (" + ", ".join(
+                  t for n, t in ((plugin["perto"], f"{plugin['perto']} perto da compactação automática"),
+                                 (plugin["meio"], f"{plugin['meio']} no meio de um turno longo")) if n) + ")"
+                  if plugin["perto"] or plugin["meio"] else "")),
               (plugin["cache frio"], "aviso(s) de cache frio na volta de uma pausa"),
               (plugin["segurada"], "leitura(s) inteira(s) de arquivo grande segurada(s)"),
               (plugin["testes"], "bateria(s) de testes com a saída encurtada às últimas linhas"),
