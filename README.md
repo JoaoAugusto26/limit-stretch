@@ -10,6 +10,8 @@ A Claude Code plugin that makes your usage limit go further **without lowering t
 It cuts what burns the limit without improving the answer: bloated context, huge tool outputs, needless round
 trips, and expensive reading done by the expensive model.
 
+![The context warning, the read guard and the status line of promocao-limite in Claude Code](docs/demo.svg)
+
 > Full measurements and details (in Portuguese): [LEIAME.md](LEIAME.md).
 > The plugin speaks English and Portuguese: it follows your system language (or `PROMOCAO_IDIOMA`, below). The
 > instructions inside its skills and agents, and its code comments, are in Portuguese.

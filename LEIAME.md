@@ -2,6 +2,8 @@
 
 Um plugin do Claude Code que faz o limite de uso render mais **sem baixar o modelo nem o esforço**.
 
+![O aviso de contexto, a guarda de leitura e a linha de status do promocao-limite no Claude Code](docs/demo.pt-BR.svg)
+
 > Resumo: [README.pt-BR.md](README.pt-BR.md). In English: [README.md](README.md).
 
 ## O que ele faz e o que não faz

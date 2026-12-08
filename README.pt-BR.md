@@ -10,6 +10,8 @@ Um plugin do Claude Code que faz o seu limite de uso render mais **sem baixar o 
 corta o que gasta o limite sem melhorar a resposta: contexto inchado, saídas enormes de ferramentas, idas e voltas
 desnecessárias e leitura cara feita pelo modelo caro.
 
+![O aviso de contexto, a guarda de leitura e a linha de status do promocao-limite no Claude Code](docs/demo.pt-BR.svg)
+
 > Medições completas e detalhes: [LEIAME.md](LEIAME.md).
 > Também funciona no Codex CLI, da OpenAI, com menos recursos: veja [Codex](#codex).
 > Projeto independente. Sem vínculo com a Anthropic nem com a OpenAI, nem endosso delas.
