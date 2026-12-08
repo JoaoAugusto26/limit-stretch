@@ -1,14 +1,17 @@
 """
-instalar.py - Liga o plugin promocao-limite no Claude Code deste PC, sem precisar do comando `claude`.
+instalar.py - Liga o plugin LimitStretch no Claude Code deste PC, sem precisar do comando `claude`.
 
 Uso, dentro da pasta do repositório (no Mac e no Linux, python3 no lugar de py -3):
   py -3 instalar.py               registra esta pasta como loja de plugins, liga o plugin e oferece a linha de status
-  py -3 instalar.py --remover     desfaz tudo o que o instalador pôs (a linha de status só se for a dele)
+  py -3 instalar.py --remover     desfaz tudo o que o instalador pôs (a linha de status só se for a dele), e também a
+                                  instalação com o nome antigo
 
-O que muda: o ~/.claude/settings.json (no Windows, %USERPROFILE%\\.claude\\settings.json) ganha a loja "promocao-limite" em extraKnownMarketplaces (fonte
-"directory" apontando para esta pasta), o "promocao-limite@promocao-limite": true em enabledPlugins e, se você
+O que muda: o ~/.claude/settings.json (no Windows, %USERPROFILE%\\.claude\\settings.json) ganha a loja "limit-stretch" em extraKnownMarketplaces (fonte
+"directory" apontando para esta pasta), o "limit-stretch@limit-stretch": true em enabledPlugins e, se você
 aceitar, o statusLine. Antes de mexer, guarda o estado anterior: se o settings.json estiver num repositório git que
-já acompanha o arquivo, com um commit antes e outro depois; senão, numa cópia settings.json.antes-promocao-<data>.
+já acompanha o arquivo, com um commit antes e outro depois; senão, numa cópia settings.json.antes-limit-stretch-<data>.
+Até a versão 1.3.0, o plugin se chamava promocao-limite: se o settings.json tiver a instalação com o nome antigo (a
+loja, o plugin e a linha de status), o instalador a tira e põe a nova.
 Vale a partir da próxima sessão (ou de /reload-plugins).
 Opção de teste: --settings ARQUIVO (no lugar do settings.json de verdade).
 """
@@ -21,7 +24,7 @@ import sys
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
-NOME = "promocao-limite"
+NOME = "limit-stretch"
 ID = f"{NOME}@{NOME}"
 sys.path.insert(0, str(AQUI / "plugins" / NOME / "scripts"))
 from idioma import tr  # noqa: E402  (português ou inglês, conforme PROMOCAO_IDIOMA ou o locale)
@@ -30,6 +33,10 @@ from idioma import tr  # noqa: E402  (português ou inglês, conforme PROMOCAO_I
 LINHA = (AQUI / "plugins" / NOME / "scripts" / "statusline.py").as_posix()
 FORMAS = {f'{py} -I -S "{LINHA}"' for py in ("py -3", "python3")}  # as duas que este instalador pode ter posto
 STATUS = f'{"py -3" if shutil.which("py") else "python3"} -I -S "{LINHA}"'
+# O nome até a versão 1.3.0. A linha de status antiga é reconhecida pelo fim do caminho: pode ser de outro clone.
+ANTIGO = "promocao-limite"
+ID_ANTIGO = f"{ANTIGO}@{ANTIGO}"
+LINHA_ANTIGA = f"/plugins/{ANTIGO}/scripts/statusline.py"
 
 
 # Versões antigas deste instalador ofereciam CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=40 (compactar perto de 392 mil, quando o
@@ -67,9 +74,26 @@ def ler(caminho):
     return s
 
 
+def linha_antiga(comando):
+    """A linha de status é a do plugin com o nome antigo: py -3 ou python3 com um caminho terminado em
+    plugins/promocao-limite/scripts/statusline.py, de qualquer pasta (com / ou \\)?"""
+    return isinstance(comando, str) and comando.replace("\\", "/").strip().rstrip("\"'").endswith(LINHA_ANTIGA)
+
+
+def tirar_antiga(s):
+    """Tira do settings a loja e o plugin com o nome antigo. Devolve se havia algo da instalação antiga (a linha de
+    status antiga fica para quem chamou: instalar troca, remover tira)."""
+    havia = linha_antiga((s.get("statusLine") or {}).get("command"))
+    for chave, nome in (("extraKnownMarketplaces", ANTIGO), ("enabledPlugins", ID_ANTIGO)):
+        if nome in (s.get(chave) or {}):
+            s[chave].pop(nome)
+            havia = True
+    return havia
+
+
 def git_do_settings(caminho):
     """O git, se o settings.json estiver num repositório git que já acompanha o arquivo; senão None. Quem guarda a
-    pasta do Claude Code no git ganha commits no lugar da cópia settings.json.antes-promocao-<data>."""
+    pasta do Claude Code no git ganha commits no lugar da cópia settings.json.antes-limit-stretch-<data>."""
     git = shutil.which("git")
     if not git or not caminho.exists():
         return None
@@ -102,11 +126,11 @@ def commit(git, caminho, mensagem):
 
 def gravar(caminho, dados, motivo):
     git = git_do_settings(caminho)
-    if git and commit(git, caminho, tr("settings.json: estado antes do instalador do promocao-limite",
-                                       "settings.json: state before the promocao-limite installer")) is None:
+    if git and commit(git, caminho, tr("settings.json: estado antes do instalador do LimitStretch",
+                                       "settings.json: state before the LimitStretch installer")) is None:
         git = None  # o git falhou: o estado anterior vai para a cópia, como sem git
     if caminho.exists() and not git:
-        copia = caminho.with_name(f"{caminho.name}.antes-promocao-{datetime.datetime.now():%Y%m%d-%H%M%S}")
+        copia = caminho.with_name(f"{caminho.name}.antes-{NOME}-{datetime.datetime.now():%Y%m%d-%H%M%S}")
         shutil.copy2(caminho, copia)
         print(tr(f"Cópia do anterior: {copia}", f"Copy of the previous settings: {copia}"))
     caminho.parent.mkdir(parents=True, exist_ok=True)
@@ -114,7 +138,7 @@ def gravar(caminho, dados, motivo):
     tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     tmp.replace(caminho)
     if git:
-        h = commit(git, caminho, f"promocao-limite: {motivo}")
+        h = commit(git, caminho, f"{NOME}: {motivo}")
         if h:
             print(tr(f"Commit no git de {caminho.parent}: {h} (o estado anterior fica no histórico).",
                      f"Commit in git at {caminho.parent}: {h} (the previous state stays in the history)."))
@@ -128,11 +152,18 @@ def gravar(caminho, dados, motivo):
 def instalar(caminho):
     s = ler(caminho)
     antes = json.dumps(s, sort_keys=True)
+    if tirar_antiga(s):
+        print(tr(f"O plugin agora se chama LimitStretch: a instalação antiga ({ID_ANTIGO}) sai e a nova ({ID}) "
+                 "entra no lugar.",
+                 f"The plugin is now called LimitStretch: the old installation ({ID_ANTIGO}) comes out and the new one "
+                 f"({ID}) goes in."))
     s.setdefault("extraKnownMarketplaces", {})[NOME] = {"source": {"source": "directory", "path": str(AQUI)}}
     s.setdefault("enabledPlugins", {})[ID] = True
     atual = (s.get("statusLine") or {}).get("command")
     if atual in FORMAS:
         print(tr("A linha de status do plugin já está ligada.", "The plugin's status line is already on."))
+    elif linha_antiga(atual):  # a do plugin com o nome antigo: troca sem perguntar, como reinstalar
+        s["statusLine"] = dict(s["statusLine"], type="command", command=STATUS)
     elif atual:
         if pergunta(tr(f"Você já tem uma linha de status ({atual[:60]}...). Trocar pela do plugin?",
                        f"You already have a status line ({atual[:60]}...). Replace it with the plugin's?"), False):
@@ -162,9 +193,11 @@ def instalar(caminho):
 def remover(caminho):
     s = ler(caminho)
     antes = json.dumps(s, sort_keys=True)
+    tirar_antiga(s)  # a instalação com o nome antigo também sai
     (s.get("extraKnownMarketplaces") or {}).pop(NOME, None)
     (s.get("enabledPlugins") or {}).pop(ID, None)
-    if (s.get("statusLine") or {}).get("command") in FORMAS:
+    comando = (s.get("statusLine") or {}).get("command")
+    if comando in FORMAS or linha_antiga(comando):
         s.pop("statusLine")
     if (s.get("env") or {}).get(COMPACTAR) == str(COMPACTAR_PCT):  # só o valor que este instalador pôs
         s["env"].pop(COMPACTAR)
@@ -185,16 +218,16 @@ def main():
         sys.stderr.reconfigure(encoding="utf-8")  # o aviso do sys.exit tambem (pipe no Windows e cp1252)
     except AttributeError:
         pass
-    p = argparse.ArgumentParser(description=tr("Liga ou desliga o plugin promocao-limite.",
-                                               "Turns the promocao-limite plugin on, or off with --remover."))
+    p = argparse.ArgumentParser(description=tr("Liga ou desliga o plugin LimitStretch.",
+                                               "Turns the LimitStretch plugin on, or off with --remover."))
     p.add_argument("--remover", action="store_true")
     p.add_argument("--settings", help=tr("settings.json a usar (padrão: ~/.claude/settings.json)",
                                          "settings.json to use (default: ~/.claude/settings.json)"))
     a = p.parse_args()
     caminho = Path(a.settings) if a.settings else Path.home() / ".claude" / "settings.json"
     if not (AQUI / ".claude-plugin" / "marketplace.json").exists():
-        sys.exit(tr("Rode o instalar.py de dentro da pasta do repositório promocao-limite.",
-                    "Run instalar.py from inside the promocao-limite repository folder."))
+        sys.exit(tr("Rode o instalar.py de dentro da pasta do repositório LimitStretch.",
+                    "Run instalar.py from inside the LimitStretch repository folder."))
     return remover(caminho) if a.remover else instalar(caminho)
 
 

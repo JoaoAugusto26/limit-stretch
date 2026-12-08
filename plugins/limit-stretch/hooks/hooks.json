@@ -1,5 +1,5 @@
 {
-  "description": "promocao-limite: regras no começo da sessão, guarda de leitura de arquivo grande, saída de teste encurtada e aviso de contexto grande (na mensagem e no meio de um turno longo), screenshot do navegador em meia escala.",
+  "description": "LimitStretch: regras no começo da sessão, guarda de leitura de arquivo grande, saída de teste encurtada e aviso de contexto grande (na mensagem e no meio de um turno longo), screenshot do navegador em meia escala.",
   "hooks": {
     "SessionStart": [
       {

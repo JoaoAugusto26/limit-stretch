@@ -1,4 +1,4 @@
-# codex.py - os hooks da versao do promocao-limite para o OpenAI Codex CLI, num script so:
+# codex.py - os hooks da versao do LimitStretch para o OpenAI Codex CLI, num script so:
 #   codex.py regras  (SessionStart): as regras de economia no comeco da sessao e, se houver, a passagem recente
 #                    (.codex/passagem.md, escrita pela skill passar-a-limpo da versao do Codex)
 #   codex.py aviso   (UserPromptSubmit e PostToolUse): aviso de contexto grande, pelo ultimo token_count do rollout
@@ -29,7 +29,7 @@ JANELA_PADRAO = 258_400        # janela do gpt-6-luna no teste real; vale quando
 FRACOES = (0.4, 0.6, 0.8)      # faixas de aviso, em fracao da janela; a ultima e a da compactacao automatica proxima
 LONGA = 20                     # chamadas de ferramenta no mesmo turno a partir das quais o aviso fala no meio dele
 
-REGRAS_CODEX = tr("""O usuário instalou o plugin promocao-limite para o limite de uso do Codex render mais. O modelo e o esforço continuam como ele escolheu; o objetivo é cortar o desperdício em volta. Preferências dele:
+REGRAS_CODEX = tr("""O usuário instalou o plugin LimitStretch para o limite de uso do Codex render mais. O modelo e o esforço continuam como ele escolheu; o objetivo é cortar o desperdício em volta. Preferências dele:
 - Cada pedido ao modelo reenvia a conversa inteira. Comandos que não dependem um do outro vão juntos num comando só, e várias consultas ao mesmo sistema vão num script só.
 - Ler só o necessário: rg (ou Select-String no PowerShell) antes de abrir um arquivo; arquivo grande em trechos (sed -n '120,180p'; Get-Content com -TotalCount ou -Tail); saída longa de comando com head, tail ou Select-Object -First/-Last. Arquivo ou JSON inteiro não entra no contexto sem motivo.
 - Testes: primeiro só os do que mudou; a bateria inteira no fim, e da saída longa só o fim.
@@ -37,7 +37,7 @@ REGRAS_CODEX = tr("""O usuário instalou o plugin promocao-limite para o limite 
 - Trocar de modelo no meio de uma tarefa faz reler a conversa inteira sem o desconto do cache.
 - Respostas diretas, sem repetir o que já foi dito e sem colar arquivos inteiros.
 - Quando o assunto mudar, sugerir /clear. Para seguir na mesma tarefa com o contexto limpo, a skill passar-a-limpo grava a passagem em .codex/passagem.md e o /clear recomeça pequeno, em vez de esperar a compactação automática.""",
-                  """The user installed the promocao-limite plugin so the Codex usage limit goes further. The model and effort stay as they chose; the goal is to cut the waste around them. Their preferences:
+                  """The user installed the LimitStretch plugin so the Codex usage limit goes further. The model and effort stay as they chose; the goal is to cut the waste around them. Their preferences:
 - Every request to the model resends the whole conversation. Commands that don't depend on each other go together in a single command, and several queries to the same system go in a single script.
 - Read only what is needed: rg (or Select-String in PowerShell) before opening a file; large files in chunks (sed -n '120,180p'; Get-Content with -TotalCount or -Tail); long command output with head, tail or Select-Object -First/-Last. A whole file or JSON doesn't enter the context without a reason.
 - Tests: first only the ones for what changed; the full suite at the end, and only the end of long output.

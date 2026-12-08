@@ -1,13 +1,13 @@
 {
-  "name": "promocao-limite",
-  "version": "1.3.0",
+  "name": "limit-stretch",
+  "version": "2.0.0",
   "description": "Faz o limite de uso do Claude Code render mais sem baixar o modelo nem o esforço: corta o que gasta sem ajudar (contexto inchado, saídas enormes, idas e voltas à toa, leitura cara feita pelo modelo caro).",
   "author": {
     "name": "João Augusto",
     "url": "https://github.com/JoaoAugusto26"
   },
-  "homepage": "https://github.com/JoaoAugusto26/promocao-limite",
-  "repository": "https://github.com/JoaoAugusto26/promocao-limite",
+  "homepage": "https://github.com/JoaoAugusto26/limit-stretch",
+  "repository": "https://github.com/JoaoAugusto26/limit-stretch",
   "license": "MIT",
   "keywords": [
     "economia",

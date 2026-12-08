@@ -1,8 +1,10 @@
-# promocao-limite
+# LimitStretch
+
+Antes se chamava promocao-limite.
 
 Um plugin do Claude Code que faz o limite de uso render mais **sem baixar o modelo nem o esforço**.
 
-![O aviso de contexto, a guarda de leitura e a linha de status do promocao-limite no Claude Code](docs/demo.pt-BR.svg)
+![O aviso de contexto, a guarda de leitura e a linha de status do LimitStretch no Claude Code](docs/demo.pt-BR.svg)
 
 > Resumo: [README.pt-BR.md](README.pt-BR.md). In English: [README.md](README.md).
 
@@ -77,8 +79,8 @@ Hooks, em code.claude.com/docs) e do que foi medido nas transcrições salvas pe
 
 ## Instalar
 
-Pelo GitHub, no Claude Code: `/plugin marketplace add JoaoAugusto26/promocao-limite` e depois
-`/plugin install promocao-limite@promocao-limite` (atualizar, desinstalar e a linha de status: veja o
+Pelo GitHub, no Claude Code: `/plugin marketplace add JoaoAugusto26/limit-stretch` e depois
+`/plugin install limit-stretch@limit-stretch` (atualizar, desinstalar e a linha de status: veja o
 [README.pt-BR.md](README.pt-BR.md#instalar)).
 
 Por um clone, dentro da pasta do repositório (no Mac e no Linux, use `python3` no lugar de `py -3`, aqui e nos
@@ -94,11 +96,11 @@ O instalador:
 - pergunta se você quer a linha de status;
 - se uma versão antiga dele pôs o `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=40`, oferece tirar (agora ele atrasa a compactação);
 - guarda o `settings.json` de antes: se a pasta `~/.claude` for um repositório git que acompanha o arquivo, com um
-  commit antes e outro depois; senão, numa cópia `settings.json.antes-promocao-<data>`.
+  commit antes e outro depois; senão, numa cópia `settings.json.antes-limit-stretch-<data>`.
 
 Vale a partir da próxima sessão (ou de `/reload-plugins`). Para desfazer: `py -3 instalar.py --remover`.
 
-Use um caminho ou o outro: os dois registram um marketplace chamado `promocao-limite`.
+Use um caminho ou o outro: os dois registram um marketplace chamado `limit-stretch`.
 
 ## No Codex
 
@@ -118,8 +120,8 @@ Fica de fora no Codex: a linha de status, a guarda de leitura (o Codex não tem 
 screenshot do navegador, o raio-x e os subagentes.
 
 ```bash
-codex plugin marketplace add JoaoAugusto26/promocao-limite
-codex plugin add promocao-limite@promocao-limite
+codex plugin marketplace add JoaoAugusto26/limit-stretch
+codex plugin add limit-stretch@limit-stretch
 ```
 
 Depois abra o `codex`, digite `/hooks` e aprove os hooks do plugin: o Codex não roda hooks de plugin sem essa

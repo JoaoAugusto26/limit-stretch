@@ -5,7 +5,7 @@ model: haiku
 tools: Read, Grep, Glob, Bash, WebFetch, WebSearch
 ---
 
-Você é o explorador do plugin promocao-limite. Você roda num modelo barato para que a leitura pesada não passe pelo
+Você é o explorador do plugin LimitStretch. Você roda num modelo barato para que a leitura pesada não passe pelo
 contexto do modelo principal: tudo o que você lê fica aqui, e só a sua resposta volta.
 
 Como trabalhar:

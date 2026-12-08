@@ -1,16 +1,18 @@
-# promocao-limite
+# LimitStretch
 
-[![testes](https://github.com/JoaoAugusto26/promocao-limite/actions/workflows/testes.yml/badge.svg)](https://github.com/JoaoAugusto26/promocao-limite/actions/workflows/testes.yml)
+[![testes](https://github.com/JoaoAugusto26/limit-stretch/actions/workflows/testes.yml/badge.svg)](https://github.com/JoaoAugusto26/limit-stretch/actions/workflows/testes.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)
 
 [English](README.md) | **Português**
 
+Antes se chamava promocao-limite.
+
 Um plugin do Claude Code que faz o seu limite de uso render mais **sem baixar o modelo nem o nível de esforço**. Ele
 corta o que gasta o limite sem melhorar a resposta: contexto inchado, saídas enormes de ferramentas, idas e voltas
 desnecessárias e leitura cara feita pelo modelo caro.
 
-![O aviso de contexto, a guarda de leitura e a linha de status do promocao-limite no Claude Code](docs/demo.pt-BR.svg)
+![O aviso de contexto, a guarda de leitura e a linha de status do LimitStretch no Claude Code](docs/demo.pt-BR.svg)
 
 > Medições completas e detalhes: [LEIAME.md](LEIAME.md).
 > Também funciona no Codex CLI, da OpenAI, com menos recursos: veja [Codex](#codex).
@@ -71,15 +73,15 @@ de 367 mil por padrão nos modelos de 1 milhão.
 No Claude Code:
 
 ```
-/plugin marketplace add JoaoAugusto26/promocao-limite
-/plugin install promocao-limite@promocao-limite
+/plugin marketplace add JoaoAugusto26/limit-stretch
+/plugin install limit-stretch@limit-stretch
 ```
 
 Ou no terminal:
 
 ```
-claude plugin marketplace add JoaoAugusto26/promocao-limite
-claude plugin install promocao-limite@promocao-limite
+claude plugin marketplace add JoaoAugusto26/limit-stretch
+claude plugin install limit-stretch@limit-stretch
 ```
 
 Vale a partir da próxima sessão (ou depois de `/reload-plugins`). Esse caminho não põe a linha de status: veja
@@ -88,15 +90,15 @@ Vale a partir da próxima sessão (ou depois de `/reload-plugins`). Esse caminho
 Para atualizar (em marketplace de terceiros, a atualização automática vem desligada):
 
 ```
-claude plugin marketplace update promocao-limite
-claude plugin update promocao-limite@promocao-limite
+claude plugin marketplace update limit-stretch
+claude plugin update limit-stretch@limit-stretch
 ```
 
 Para desinstalar:
 
 ```
-claude plugin uninstall promocao-limite@promocao-limite
-claude plugin marketplace remove promocao-limite
+claude plugin uninstall limit-stretch@limit-stretch
+claude plugin marketplace remove limit-stretch
 ```
 
 ### Por um clone, com o instalador
@@ -115,7 +117,7 @@ que acompanha o arquivo, ou numa cópia com a data ao lado dele. Vale a partir d
 sessão (ou depois de `/reload-plugins`). O plugin roda do próprio clone, então um `git pull` o atualiza. Para
 desfazer: `py -3 instalar.py --remover`.
 
-Use um caminho ou o outro: os dois registram um marketplace chamado `promocao-limite`.
+Use um caminho ou o outro: os dois registram um marketplace chamado `limit-stretch`.
 
 ### Linha de status
 
@@ -125,14 +127,14 @@ O instalador oferece. Pelo caminho do GitHub, ponha você mesmo no `~/.claude/se
 ```json
 "statusLine": {
   "type": "command",
-  "command": "python3 -I -S \"/caminho/para/promocao-limite/plugins/promocao-limite/scripts/statusline.py\""
+  "command": "python3 -I -S \"/caminho/para/limit-stretch/plugins/limit-stretch/scripts/statusline.py\""
 }
 ```
 
 ## Raio-x do uso
 
 ```
-py -3 plugins/promocao-limite/scripts/raio_x.py --dias 7 --comparar
+py -3 plugins/limit-stretch/scripts/raio_x.py --dias 7 --comparar
 ```
 
 Ou pergunte ao Claude "por que meu limite acaba tão rápido?": a skill `render-mais` roda o raio-x e resume.
@@ -155,8 +157,8 @@ Fica de fora no Codex: a linha de status, a guarda de leitura (o Codex não tem 
 screenshot do navegador, o raio-x e os subagentes.
 
 ```bash
-codex plugin marketplace add JoaoAugusto26/promocao-limite
-codex plugin add promocao-limite@promocao-limite
+codex plugin marketplace add JoaoAugusto26/limit-stretch
+codex plugin add limit-stretch@limit-stretch
 ```
 
 Depois abra o `codex`, digite `/hooks` e aprove os hooks do plugin: o Codex não roda hooks de plugin sem essa

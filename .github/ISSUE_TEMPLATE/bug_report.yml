@@ -1,0 +1,53 @@
+name: Bug report
+description: Something in LimitStretch doesn't work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please don't paste API keys, tokens or private transcripts.
+        Issues in Portuguese are welcome too.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Where
+      options:
+        - Claude Code
+        - OpenAI Codex CLI
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part
+      options:
+        - Session rules
+        - Context warning
+        - Read guard
+        - Shorter test output
+        - Status line
+        - Usage X-ray (raio_x.py)
+        - Skills or subagents
+        - Installer (instalar.py)
+        - Other
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: LimitStretch version, Claude Code or Codex version, operating system, Python version.
+      placeholder: "LimitStretch 2.0.0, Claude Code 2.1.335, Windows 11, Python 3.12"
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output or error
+      description: The message you saw, or the output of the hook or script. Remove anything private.
+      render: text

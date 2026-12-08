@@ -1,4 +1,4 @@
-# Testa as pecas do promocao-limite: os hooks com entradas de exemplo, a linha de status, o raio-x, o instalador num
+# Testa as pecas do LimitStretch: os hooks com entradas de exemplo, a linha de status, o raio-x, o instalador num
 # settings.json de teste e os manifestos. Uso: py -3 tests/teste_plugin.py   (codigo 1 se algum caso falhar)
 # No Mac e no Linux: python3 tests/teste_plugin.py
 import json
@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
-PLUGIN = RAIZ / "plugins" / "promocao-limite"
+PLUGIN = RAIZ / "plugins" / "limit-stretch"
 SCRIPTS = PLUGIN / "scripts"
 TMP = Path(tempfile.mkdtemp(prefix="promocao-teste-"))
 # Identifica as sessoes de teste desta rodada. O numero do processo nao serve: o Windows o reaproveita, e o estado que
@@ -67,7 +67,7 @@ def hook(script, entrada, env=None):
 mk = json.loads((RAIZ / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
 pj = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
 hk = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
-confere(mk["plugins"][0]["name"] == pj["name"] == "promocao-limite" and (RAIZ / mk["plugins"][0]["source"]).is_dir(),
+confere(mk["plugins"][0]["name"] == pj["name"] == "limit-stretch" and (RAIZ / mk["plugins"][0]["source"]).is_dir(),
         "marketplace.json e plugin.json batem, e a fonte existe")
 # O Claude Code só entrega uma atualização quando a versão do plugin.json muda: ela tem de estar no CHANGELOG, e a
 # entrada do marketplace não pode trazer outra.
@@ -90,7 +90,9 @@ confere("model: inherit" in _etapa and re.search(r"^tools: Read, Edit, Write, Ba
 
 # regras.py
 c, o = hook("regras.py", {"hook_event_name": "SessionStart", "source": "startup"})
-confere(c == 0 and "promocao-limite:explorador" in o["hookSpecificOutput"]["additionalContext"], "SessionStart devolve as regras")
+regras_pt = o["hookSpecificOutput"]["additionalContext"] if o else ""  # o texto de verdade, para o raio-x adiante
+confere(c == 0 and "limit-stretch:explorador" in regras_pt and regras_pt.startswith("O usuário instalou o plugin LimitStretch"),
+        "SessionStart devolve as regras")
 confere("O advisor manda a conversa inteira, sem cache" in o["hookSpecificOutput"]["additionalContext"],
         "regras: lembra que o advisor relê a conversa inteira sem cache (chamar cedo, sem repetir em conversa grande)")
 
@@ -209,7 +211,7 @@ confere(all(chamada(160_000, "a") is None for _ in range(19)), "no meio do turno
 o = chamada(160_000, "a")
 confere(o and o["hookSpecificOutput"]["hookEventName"] == "PostToolUse" and "160 mil" in o["systemMessage"]
         and "20 chamadas" in o["hookSpecificOutput"]["additionalContext"]
-        and "promocao-limite:etapa" in o["hookSpecificOutput"]["additionalContext"],
+        and "limit-stretch:etapa" in o["hookSpecificOutput"]["additionalContext"],
         "turno longo passa de 150 mil: avisa no meio e sugere o subagente etapa")
 confere(chamada(170_000, "a") is None, "mesma faixa no meio do turno: não repete")
 confere(chamada(50_000, "a") is None and chamada(160_000, "a") is not None, "compactou no meio do turno: avisa de novo ao crescer")
@@ -494,12 +496,12 @@ confere("Nada registrado" in s, "raio-x: sem linha de hook, o que o plugin fez d
 def anexo(tipo, minuto: "int | None" = 1, **campos):  # minuto None: 30 dias antes, fora do período
     return json.dumps({"type": "attachment", "timestamp": iso(minuto) if minuto is not None else
                        (BASE - _dt.timedelta(days=30)).isoformat().replace("+00:00", "Z"), "attachment": {"type": tipo, **campos}})
-regras_json = json.dumps({"hookSpecificOutput": {"additionalContext": "O usuário instalou o plugin promocao-limite para o limite"}})
+regras_json = json.dumps({"hookSpecificOutput": {"additionalContext": regras_pt}})  # JSON ASCII: o acento vira á
 negado = "PreToolUse:Read hook error: Arquivo grande (1300 linhas, 40 KB). Lido inteiro, ele fica no contexto e é relido"
 s = raio_de("base13", [anexo("hook_success", None, content=regras_json, stdout=regras_json),  # antes do período
                        anexo("hook_success", 0, content="", stdout=regras_json, hookEvent="SessionStart"),
                        anexo("hook_additional_context", 0, hookEvent="SessionStart",  # o mesmo começo, segunda linha
-                             content=["O usuário instalou o plugin promocao-limite para o limite"]),
+                             content=[regras_pt]),
                        pedido("h0", 1, 0, 60_000),
                        anexo("hook_additional_context", 2, content=["O contexto desta sessão está em 320 mil tokens."]),
                        anexo("hook_additional_context", 3, content=["O cache da conversa expirou (mais de 1 hora parada)"]),
@@ -586,7 +588,7 @@ linhas22 += [diga("oi"), pedido("u1", 150, 200_000, 0)]
 s = raio_de("base22", linhas22)
 confere("1 mensagem(ns) viraram turnos de 100 ou mais pedidos e levaram 90% do custo, com contexto médio de 200 mil tokens" in s
         and "subagente" in s, "raio-x: turno longo que pesa vira recomendação (começar limpo e itens em subagentes)")
-_m = re.search(r"promocao-limite:etapa.*Simulado nesses turnos, com um item a cada 40 pedidos: uns (\d+)% a menos", s)
+_m = re.search(r"limit-stretch:etapa.*Simulado nesses turnos, com um item a cada 40 pedidos: uns (\d+)% a menos", s)
 confere(_m and 50 <= int(_m.group(1)) <= 90, "raio-x: o turno longo aponta o subagente etapa e mostra a economia simulada")
 _q = [{"ctx": c, "fim": c, "modelo": "claude-opus-5-5"} for c in [200_000] * 40 + [80_000] + [100_000] * 39]
 _real, _sim = raio_x.simular_etapas(_q)
@@ -746,10 +748,10 @@ inst = lambda *a, entrada="s\n": subprocess.run([sys.executable, str(RAIZ / "ins
                                                 capture_output=True, text=True, encoding="utf-8", timeout=60)
 inst()
 s = json.loads(cfg.read_text(encoding="utf-8"))
-confere(s["extraKnownMarketplaces"]["promocao-limite"]["source"] == {"source": "directory", "path": str(RAIZ)}
-        and s["enabledPlugins"] == {"outro@loja": True, "promocao-limite@promocao-limite": True}
+confere(s["extraKnownMarketplaces"]["limit-stretch"]["source"] == {"source": "directory", "path": str(RAIZ)}
+        and s["enabledPlugins"] == {"outro@loja": True, "limit-stretch@limit-stretch": True}
         and "statusline.py" in s["statusLine"]["command"] and s["hooks"] == {"Stop": []}, "instala sem estragar o resto")
-confere(len(list(TMP.glob("settings.json.antes-promocao-*"))) == 1, "guarda cópia antes de mexer")
+confere(len(list(TMP.glob("settings.json.antes-limit-stretch-*"))) == 1, "guarda cópia antes de mexer")
 r = inst(entrada="n\n")  # instalar de novo: nada muda
 confere("Nada mudou" in r.stdout, "instalar de novo não muda nada")
 inst("--remover")
@@ -772,18 +774,71 @@ inst(entrada="s\ns\n")
 confere(json.loads(cfg.read_text(encoding="utf-8"))["env"]["CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"] == "70", "não mexe num valor que você já escolheu")
 cfg.write_text(json.dumps({"hooks": {"Stop": []}}), encoding="utf-8-sig")  # BOM, como o PowerShell 5.1 grava
 r = inst(entrada="s\nn\n")
-confere(r.returncode == 0 and json.loads(cfg.read_text(encoding="utf-8")).get("enabledPlugins", {}).get("promocao-limite@promocao-limite") is True,
+confere(r.returncode == 0 and json.loads(cfg.read_text(encoding="utf-8")).get("enabledPlugins", {}).get("limit-stretch@limit-stretch") is True,
         "instala num settings.json com BOM")
 for ruim in ("[]", '{"env": ["x"]}', '{"statusLine": "py x.py"}', "{quebrado"):
     cfg.write_text(ruim, encoding="utf-8")
-    copias = len(list(TMP.glob("settings.json.antes-promocao-*")))
+    copias = len(list(TMP.glob("settings.json.antes-limit-stretch-*")))
     r1, r2 = inst(entrada="s\ns\n"), inst("--remover")
     confere(r1.returncode != 0 and r2.returncode != 0 and "nada foi alterado" in r1.stderr and "Traceback" not in r1.stderr + r2.stderr
-            and cfg.read_text(encoding="utf-8") == ruim and len(list(TMP.glob("settings.json.antes-promocao-*"))) == copias,
+            and cfg.read_text(encoding="utf-8") == ruim and len(list(TMP.glob("settings.json.antes-limit-stretch-*"))) == copias,
             f"settings.json estranho ({ruim[:20]}): avisa sem traceback e não grava nada")
 cfg.write_text(json.dumps({"env": None, "hooks": {}}), encoding="utf-8")
 r = inst("--remover")
 confere(r.returncode == 0 and "não estava instalado" in r.stdout, "remover sem nada instalado (e env nulo) não muda nada")
+
+# Até a versão 1.3.0 o plugin se chamava promocao-limite. Instalar tira a instalação antiga (a loja, o plugin e a linha
+# de status, mesmo de outro clone e com \ no caminho) e põe a nova, sem perguntar pela linha de status; o --remover
+# tira as duas. Uma linha de status que só cita o caminho antigo é de outra pessoa: pergunta.
+LINHA_NOVA = f'{"py -3" if shutil.which("py") else "python3"} -I -S "{(SCRIPTS / "statusline.py").as_posix()}"'
+loja_outra = {"source": {"source": "github", "repo": "x/y"}}
+antiga = {"extraKnownMarketplaces": {"promocao-limite": {"source": {"source": "directory", "path": "C:/outro"}},
+                                     "loja": loja_outra},
+          "enabledPlugins": {"outro@loja": True, "promocao-limite@promocao-limite": True},
+          "statusLine": {"type": "command", "padding": 0,
+                         "command": 'python3 -I -S "/home/x/outro/plugins/promocao-limite/scripts/statusline.py"'},
+          "hooks": {"Stop": []}}
+sem_antiga = {"extraKnownMarketplaces": {"loja": loja_outra}, "enabledPlugins": {"outro@loja": True}, "hooks": {"Stop": []}}
+cfg.write_text(json.dumps(antiga), encoding="utf-8")
+r = inst(entrada="")
+s = json.loads(cfg.read_text(encoding="utf-8"))
+confere(r.returncode == 0 and r.stdout.count("agora se chama LimitStretch") == 1 and "Trocar pela do plugin" not in r.stdout
+        and s["extraKnownMarketplaces"] == {"loja": loja_outra, "limit-stretch": {"source": {"source": "directory", "path": str(RAIZ)}}}
+        and s["enabledPlugins"] == {"outro@loja": True, "limit-stretch@limit-stretch": True}
+        and s["statusLine"] == {"type": "command", "padding": 0, "command": LINHA_NOVA} and s["hooks"] == {"Stop": []},
+        "instalação antiga (promocao-limite): instalar tira a loja, o plugin e a linha de status antigos e põe os novos")
+r = inst(entrada="")
+confere("Nada mudou" in r.stdout and "agora se chama" not in r.stdout, "depois da troca, instalar de novo não muda nada")
+r = inst("--remover")
+confere(json.loads(cfg.read_text(encoding="utf-8")) == sem_antiga, "remover depois da troca devolve o settings ao resto")
+cfg.write_text(json.dumps(dict(antiga, enabledPlugins={"outro@loja": True, "promocao-limite@promocao-limite": True,
+                                                       "limit-stretch@limit-stretch": True})), encoding="utf-8")
+r = inst("--remover")
+confere("Removido" in r.stdout and json.loads(cfg.read_text(encoding="utf-8")) == sem_antiga,
+        "remover tira a instalação antiga e a nova juntas")
+cfg.write_text(json.dumps(antiga), encoding="utf-8")
+r = inst("--remover")
+confere("Removido" in r.stdout and json.loads(cfg.read_text(encoding="utf-8")) == sem_antiga,
+        "remover tira a instalação antiga sozinha (com a linha de status dela)")
+# Pelo GitHub (sem a loja no settings.json), com py -3 e o caminho do Windows com \
+cfg.write_text(json.dumps({"enabledPlugins": {"promocao-limite@promocao-limite": False}, "statusLine": {
+    "type": "command", "command": 'py -3 -I -S "C:\\Users\\x\\clone\\plugins\\promocao-limite\\scripts\\statusline.py"'}}),
+    encoding="utf-8")
+r = inst(entrada="")
+s = json.loads(cfg.read_text(encoding="utf-8"))
+confere("agora se chama LimitStretch" in r.stdout and "Trocar pela do plugin" not in r.stdout
+        and s["enabledPlugins"] == {"limit-stretch@limit-stretch": True} and s["statusLine"]["command"] == LINHA_NOVA,
+        "instalação antiga com py -3 e \\ no caminho: troca a linha de status sem perguntar")
+terceira = {"type": "command", "command": 'sh -c "python3 /x/plugins/promocao-limite/scripts/statusline.py | head -1"'}
+cfg.write_text(json.dumps(dict(antiga, statusLine=terceira)), encoding="utf-8")
+r = inst(entrada="n\n")
+s = json.loads(cfg.read_text(encoding="utf-8"))
+confere("agora se chama LimitStretch" in r.stdout and "Você já tem uma linha de status" in r.stdout and s["statusLine"] == terceira
+        and "promocao-limite" not in s["extraKnownMarketplaces"] and "promocao-limite@promocao-limite" not in s["enabledPlugins"],
+        "linha de status de outra pessoa que só cita o caminho antigo: pergunta e, recusando, fica")
+inst("--remover")
+confere(json.loads(cfg.read_text(encoding="utf-8")) == dict(sem_antiga, statusLine=terceira),
+        "remover não tira a linha de status de outra pessoa")
 
 # Com o settings.json num repositório git que já acompanha o arquivo: commit do estado de antes e do de depois, sem
 # cópia. Uma mudança de fora ainda sem commit vira o commit de antes.
@@ -800,21 +855,47 @@ if shutil.which("git"):
     ig = lambda *a: subprocess.run([sys.executable, str(RAIZ / "instalar.py"), "--settings", str(cg), *a], input="n\n",
                                    capture_output=True, text=True, encoding="utf-8", timeout=60)
     r = ig()
-    confere(g("log", "--format=%s").stdout.split("\n")[:3] == ["promocao-limite: liga o plugin",
-            "settings.json: estado antes do instalador do promocao-limite", "inicial"]
-            and not g("status", "--porcelain").stdout.strip() and not list(rep.glob("settings.json.antes-promocao-*"))
+    confere(g("log", "--format=%s").stdout.split("\n")[:3] == ["limit-stretch: liga o plugin",
+            "settings.json: estado antes do instalador do LimitStretch", "inicial"]
+            and not g("status", "--porcelain").stdout.strip() and not list(rep.glob("settings.json.antes-limit-stretch-*"))
             and "Commit no git" in r.stdout, "settings.json no git: commit antes e depois, e nenhuma cópia")
     ig("--remover")
-    confere(g("log", "-1", "--format=%s").stdout.strip() == "promocao-limite: desliga o plugin"
+    confere(g("log", "-1", "--format=%s").stdout.strip() == "limit-stretch: desliga o plugin"
             and json.loads(cg.read_text(encoding="utf-8")) == {"hooks": {}, "outra": 1}
-            and not list(rep.glob("settings.json.antes-promocao-*")), "remover também commita, sem cópia")
+            and not list(rep.glob("settings.json.antes-limit-stretch-*")), "remover também commita, sem cópia")
     # Commit que falha (outro git segurando o índice; sem nome e e-mail dá no mesmo): o instalador volta para a cópia
     (rep / ".git" / "index.lock").write_text("", encoding="utf-8")
     cg.write_text(json.dumps({"hooks": {}, "terceira": 1}), encoding="utf-8")
     r = ig()
     (rep / ".git" / "index.lock").unlink()
-    confere(len(list(rep.glob("settings.json.antes-promocao-*"))) == 1 and "Cópia do anterior" in r.stdout
-            and "promocao-limite@promocao-limite" in cg.read_text(encoding="utf-8"), "commit que falha: cai na cópia e instala igual")
+    confere(len(list(rep.glob("settings.json.antes-limit-stretch-*"))) == 1 and "Cópia do anterior" in r.stdout
+            and "limit-stretch@limit-stretch" in cg.read_text(encoding="utf-8"), "commit que falha: cai na cópia e instala igual")
+    # A troca da instalação antiga também vai para o git: o commit anterior guarda a antiga, o novo só tem a nova
+    rep2 = TMP / "com-git-antiga"
+    rep2.mkdir()
+    g2 = lambda *a: subprocess.run(["git", "-C", str(rep2), *a], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    cg2 = rep2 / "settings.json"
+    cg2.write_text(json.dumps(antiga), encoding="utf-8")
+    for passo in (("init", "-q"), ("config", "user.name", "Teste"), ("config", "user.email", "teste@exemplo.com"),
+                  ("add", "settings.json"), ("commit", "-q", "-m", "inicial")):
+        g2(*passo)
+    ig2 = lambda *a: subprocess.run([sys.executable, str(RAIZ / "instalar.py"), "--settings", str(cg2), *a], input="",
+                                    capture_output=True, text=True, encoding="utf-8", timeout=60)
+    r = ig2()
+    s = json.loads(cg2.read_text(encoding="utf-8"))
+    confere(g2("log", "--format=%s").stdout.split("\n")[:2] == ["limit-stretch: liga o plugin", "inicial"]
+            and "agora se chama LimitStretch" in r.stdout and "Commit no git" in r.stdout
+            and "promocao-limite@promocao-limite" in g2("show", "HEAD~1:settings.json").stdout
+            and s["enabledPlugins"] == {"outro@loja": True, "limit-stretch@limit-stretch": True}
+            and s["statusLine"]["command"] == LINHA_NOVA and "promocao-limite" not in s["extraKnownMarketplaces"]
+            and not g2("status", "--porcelain").stdout.strip() and not list(rep2.glob("settings.json.antes-*")),
+            "settings.json no git: a troca da instalação antiga vira um commit, sem cópia")
+    cg2.write_text(json.dumps(antiga), encoding="utf-8")  # a antiga de volta, de fora e sem commit
+    ig2("--remover")
+    confere(g2("log", "-2", "--format=%s").stdout.split("\n")[:2] == ["limit-stretch: desliga o plugin",
+            "settings.json: estado antes do instalador do LimitStretch"]
+            and json.loads(cg2.read_text(encoding="utf-8")) == sem_antiga and not list(rep2.glob("settings.json.antes-*")),
+            "settings.json no git: remover tira a instalação antiga e commita")
 else:
     print("pulado: sem git neste sistema, os testes do commit do instalador não rodaram")
 
@@ -894,7 +975,7 @@ sem_pt = lambda t: t and not re.search(r"[ãõçáéíóúâêà]|\bmil\b|\bvoc�
 c, o = hook("regras.py", {"hook_event_name": "SessionStart", "source": "startup"}, EN)
 ctx = o["hookSpecificOutput"]["additionalContext"]
 en_ctx = {"regras": ctx}  # os textos em inglês que os hooks põem no contexto, para o raio-x reconhecer adiante
-confere(c == 0 and ctx.startswith("The user installed the promocao-limite plugin") and "promocao-limite:explorador" in ctx
+confere(c == 0 and ctx.startswith("The user installed the LimitStretch plugin") and "limit-stretch:explorador" in ctx
         and sem_pt(ctx), "em inglês: regras da sessão")
 (proj / ".claude" / "passagem.md").write_text("# Handoff\n", encoding="utf-8")
 c, o = hook("regras.py", {"hook_event_name": "SessionStart", "source": "clear", "cwd": str(proj)}, EN)
@@ -925,7 +1006,7 @@ for _ in range(20):
     o = hook("aviso_contexto.py", {"session_id": f"meio-en-{RODADA}", "transcript_path": str(transc), "hook_event_name": "PostToolUse"}, EN)[1]
 en_ctx["meio"] = (o or {}).get("hookSpecificOutput", {}).get("additionalContext", "")
 confere(o and "in the middle of a long task" in o["systemMessage"] and "20 tool calls in this turn" in o["hookSpecificOutput"]["additionalContext"]
-        and "promocao-limite:etapa subagent" in o["hookSpecificOutput"]["additionalContext"], "em inglês: aviso no meio do turno longo")
+        and "limit-stretch:etapa subagent" in o["hookSpecificOutput"]["additionalContext"], "em inglês: aviso no meio do turno longo")
 r = subprocess.run([sys.executable, "-I", "-S", str(SCRIPTS / "statusline.py")], input=json.dumps({
     "model": {"display_name": "Opus 5.5"}, "effort": {"level": "max"},
     "rate_limits": {"five_hour": {"used_percentage": 42.4, "resets_at": 1900000000}, "seven_day": {"used_percentage": 81}},
@@ -949,6 +1030,12 @@ confere("The plugin's status line is already on." in r.stdout and "Already insta
 r1, r2 = ie("--remover"), ie("--remover")
 confere("Removed." in r1.stdout and "The plugin was not installed. Nothing changed." in r2.stdout
         and json.loads(cfg_en.read_text(encoding="utf-8")) == {}, "em inglês: remover")
+cfg_en.write_text(json.dumps(antiga), encoding="utf-8")
+r = ie(entrada="")
+s = json.loads(cfg_en.read_text(encoding="utf-8"))
+confere(r.stdout.count("The plugin is now called LimitStretch: the old installation (promocao-limite@promocao-limite)") == 1
+        and "Replace it" not in r.stdout and s["enabledPlugins"] == {"outro@loja": True, "limit-stretch@limit-stretch": True},
+        "em inglês: a troca da instalação antiga é dita numa linha")
 cfg_en.write_text("{quebrado", encoding="utf-8")
 r = ie(entrada="y\n")
 confere(r.returncode != 0 and "is not valid JSON" in r.stderr and "nothing was changed" in r.stderr and "Traceback" not in r.stderr,
@@ -961,8 +1048,8 @@ if shutil.which("git"):
         ge(*passo)
     cfg_en.write_text('{"outra": 1}', encoding="utf-8")
     r = ie(entrada="n\n")
-    confere(ge("log", "--format=%s").stdout.split("\n")[:2] == ["promocao-limite: turn the plugin on",
-            "settings.json: state before the promocao-limite installer"] and "Commit in git at" in r.stdout,
+    confere(ge("log", "--format=%s").stdout.split("\n")[:2] == ["limit-stretch: turn the plugin on",
+            "settings.json: state before the LimitStretch installer"] and "Commit in git at" in r.stdout,
             "em inglês: as mensagens de commit do instalador")
 # O raio-x em inglês reconhece os textos que os hooks põem no contexto em inglês (e no meio de conversas em português)
 s = raio_de("base-en", [anexo("hook_additional_context", 0, hookEvent="SessionStart", content=[en_ctx["regras"]]),
@@ -979,6 +1066,39 @@ confere("- 2 session start(s) with the saving rules" in s and "- 1 notice(s) to 
         and "- 4 large-context notice(s) (1 close to automatic compaction, 1 in the middle of a long turn)" in s
         and "- 1 cold-cache notice(s) on return from a break" in s and "- 1 full read(s) of a large file held back" in s,
         "em inglês: o raio-x reconhece o que os hooks fizeram em inglês e em português")
+# O raio-x reconhece as regras e o Read segurado nas conversas de depois da troca de nome e nas de antes (o plugin se
+# chamava promocao-limite até a versão 1.3.0), em português e em inglês. Os textos novos vêm dos hooks; os antigos
+# estão congelados como a versão 1.3.0 os punha.
+c, o = hook("guarda_leitura.py", {"session_id": "nomes-" + RODADA, "tool_name": "Read", "tool_input": {"file_path": str(grande)}})
+negado_pt = o["hookSpecificOutput"]["permissionDecisionReason"] if o else ""
+regras_antigas = [
+    "O usuário instalou o plugin promocao-limite para o limite de uso do Claude render mais. O modelo e o esforço continuam "
+    "como ele escolheu; o objetivo é cortar o desperdício em volta.",
+    "The user installed the promocao-limite plugin so Claude's usage limit goes further. The model and effort stay as they "
+    "chose; the goal is to cut the waste around them."]
+negados_antigos = [
+    "Arquivo grande (5000 linhas, 29 KB, uns 7 mil tokens). Lido inteiro, ele fica no contexto e é relido em todo pedido "
+    "daqui para frente. Ache o trecho com Grep e leia com offset/limit, ou peça ao subagente promocao-limite:explorador. Se "
+    "precisar mesmo dele inteiro, repita este mesmo Read e ele passa.",
+    "Large file (5000 lines, 29 KB, about 7k tokens). Read whole, it stays in context and is reread on every request from "
+    "here on. Find the section with Grep and read it with offset/limit, or ask the promocao-limite:explorador subagent. If "
+    "you really need the whole file, repeat this same Read and it will go through."]
+confere("plugin LimitStretch para o limite" in regras_pt and "installed the LimitStretch plugin" in en_ctx["regras"]
+        and "limit-stretch:explorador" in negado_pt and "limit-stretch:explorador" in motivo,
+        "os hooks falam o nome novo: plugin LimitStretch, subagente limit-stretch:explorador")
+nomes = [pedido("nm0", 0, 0, 60_000)]
+for i, t in enumerate([regras_pt, en_ctx["regras"]] + regras_antigas):
+    nomes.append(anexo("hook_additional_context", 1 + i, hookEvent="SessionStart", content=[t]))
+for i, t in enumerate([negado_pt, motivo] + negados_antigos):
+    nomes += resultado(f"nr{i}", "Read", "x")[:1] + [json.dumps({"type": "user", "message": {"content": [{
+        "type": "tool_result", "tool_use_id": f"nr{i}", "is_error": True, "content": "PreToolUse:Read hook error: " + t}]}})]
+nomes.append(pedido("nm1", 9, 60_000, 0))
+s = raio_de("base-nomes", nomes)
+confere("- 4 começo(s) de sessão com as regras" in s and "- 4 leitura(s) inteira(s) de arquivo grande segurada(s)" in s,
+        "raio-x: reconhece as regras e o Read segurado com o nome novo e com o antigo (promocao-limite), em português e inglês")
+s = raio_de("base-nomes-antigos", [pedido("na0", 0, 0, 60_000)] + [anexo("hook_additional_context", 1 + i, content=[t])
+                                   for i, t in enumerate(regras_antigas)] + [pedido("na1", 9, 60_000, 0)])
+confere("- 2 começo(s) de sessão com as regras" in s, "raio-x: uma conversa só com o nome antigo ainda conta as regras")
 r = subprocess.run([sys.executable, str(SCRIPTS / "raio_x.py"), "--dias", "3"], capture_output=True, text=True, encoding="utf-8",
                    timeout=120, env=dict(os.environ, PROMOCAO_PROJETOS=str(falso2), **EN))
 confere(r.returncode == 0 and "1 sessions, 6 requests" in r.stdout and "Requests per message you sent" in r.stdout
@@ -1007,20 +1127,20 @@ def codex(sub, entrada, env=None):
 
 CX = {"session_id": "019b0000-0000-7000-8000-codexteste", "transcript_path": None, "cwd": str(TMP),
       "hook_event_name": "SessionStart", "model": "gpt-6-luna", "permission_mode": "default"}
-limpo_cx = lambda t: bool(t) and not re.search(r"advisor|Haiku|Sonnet|367|Claude|subagent|promocao-limite:", t)
+limpo_cx = lambda t: bool(t) and not re.search(r"advisor|Haiku|Sonnet|367|Claude|subagent|limit-stretch:", t)
 ac = lambda o: (o or {}).get("hookSpecificOutput", {}).get("additionalContext", "")
 
 # Codex, regras (SessionStart)
 c, o, err = codex("regras", dict(CX, source="startup"))
 regras_cx = ac(o)
 confere(c == 0 and not err and o["hookSpecificOutput"]["hookEventName"] == "SessionStart"
-        and regras_cx.startswith("O usuário instalou o plugin promocao-limite para o limite de uso do Codex")
+        and regras_cx.startswith("O usuário instalou o plugin LimitStretch para o limite de uso do Codex")
         and all(t in regras_cx for t in ("rg (ou Select-String", "Get-Content", "/clear", "skill passar-a-limpo",
                                          ".codex/passagem.md", "desconto do cache", "Testes: primeiro"))
         and limpo_cx(regras_cx), "Codex: regras do Codex no começo da sessão, sem nada do Claude (advisor, Haiku, Sonnet, "
         "subagentes, 367 mil)")
 c, o, err = codex("regras", dict(CX, source="startup"), EN)
-confere(c == 0 and ac(o).startswith("The user installed the promocao-limite plugin so the Codex usage limit goes further")
+confere(c == 0 and ac(o).startswith("The user installed the LimitStretch plugin so the Codex usage limit goes further")
         and "rg (or Select-String" in ac(o) and sem_pt(ac(o)) and limpo_cx(ac(o)), "Codex em inglês: regras")
 projc = TMP / "projeto codex ação"
 (projc / ".claude").mkdir(parents=True)
@@ -1199,7 +1319,7 @@ for sub in (["regras"], ["aviso"], ["testes"], ["outro"], []):
 cpj = json.loads((PLUGIN / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
 confere(cpj.get("name") == pj["name"] and cpj.get("version") == pj["version"] and cpj.get("description")
         and all(cpj.get(k) == pj.get(k) for k in ("author", "homepage", "repository", "license", "keywords"))
-        and cpj.get("interface", {}).get("displayName") == "promocao-limite" and cpj["interface"].get("shortDescription")
+        and cpj.get("interface", {}).get("displayName") == "LimitStretch" and cpj["interface"].get("shortDescription")
         and cpj["interface"].get("category") == "Productivity",
         "Codex: .codex-plugin/plugin.json com o nome, a versão, o autor e as palavras-chave do plugin.json do Claude Code")
 confere(cpj.get("hooks") == "./hooks/codex.json" and (PLUGIN / cpj["hooks"]).is_file() and cpj.get("skills") == "./codex/skills/"
@@ -1249,9 +1369,9 @@ confere(".codex/passagem.md" in skc and "/clear" in skc and not re.search(r"Clau
         "Codex: a skill grava em .codex/passagem.md, sem nada do Claude")
 mka = json.loads((RAIZ / ".agents" / "plugins" / "marketplace.json").read_text(encoding="utf-8"))
 ent = (mka.get("plugins") or [{}])[0]
-confere(mka.get("name") == "promocao-limite" and mka.get("interface", {}).get("displayName") == "promocao-limite"
+confere(mka.get("name") == "limit-stretch" and mka.get("interface", {}).get("displayName") == "LimitStretch"
         and len(mka["plugins"]) == 1 and ent.get("name") == cpj["name"]
-        and ent.get("source") == {"source": "local", "path": "./plugins/promocao-limite"}
+        and ent.get("source") == {"source": "local", "path": "./plugins/limit-stretch"}
         and (RAIZ / ent["source"]["path"] / ".codex-plugin" / "plugin.json").is_file()
         and ent.get("policy") == {"installation": "AVAILABLE", "authentication": "ON_INSTALL"} and ent.get("category") == "Productivity",
         "Codex: marketplace em .agents/plugins com a fonte local do plugin, policy e categoria")

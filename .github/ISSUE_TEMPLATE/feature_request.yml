@@ -1,0 +1,26 @@
+name: Idea or improvement
+description: A way to make the usage limit go further, or to make LimitStretch better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: waste
+    attributes:
+      label: What wastes the limit today
+      description: The situation that burns tokens without improving the answer. Numbers from the usage X-ray help a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What LimitStretch could do
+      description: The rule, warning or check you have in mind. It should save usage without lowering the model or the effort.
+    validations:
+      required: true
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Where
+      multiple: true
+      options:
+        - Claude Code
+        - OpenAI Codex CLI

@@ -148,16 +148,16 @@ def aviso_no_meio(d, estado):
                                       f"({chamadas} chamadas de ferramenta neste turno" + (f"; {onde}" if onde else "")
                                       + "), e cada pedido relê tudo isso. "
                                       "Se ainda falta muito, mande cada item independente para o subagente "
-                                      "promocao-limite:etapa (mesmo modelo, começa com o contexto pequeno; busca e "
-                                      "leitura ampla vão para o promocao-limite:explorador): eles "
+                                      "limit-stretch:etapa (mesmo modelo, começa com o contexto pequeno; busca e "
+                                      "leitura ampla vão para o limit-stretch:explorador): eles "
                                       "trabalham com o contexto pequeno e devolvem só o resumo. Com o usuário por perto, "
                                       "sugira passar a limpo e /clear entre as etapas.",
                                       f"This session's context is at {mil}k tokens in the middle of a long task "
                                       f"({chamadas} tool calls in this turn" + (f"; {onde}" if onde else "")
                                       + "), and every request rereads all of it. "
                                       "If much is still left, send each independent item to the "
-                                      "promocao-limite:etapa subagent (same model, starts with a small context; searches "
-                                      "and broad reading go to promocao-limite:explorador): they "
+                                      "limit-stretch:etapa subagent (same model, starts with a small context; searches "
+                                      "and broad reading go to limit-stretch:explorador): they "
                                       "work with a small context and return only the summary. With the user around, "
                                       "suggest a handoff (passar-a-limpo) and /clear between the steps.")}}))
                 avisada = faixa
@@ -230,11 +230,11 @@ def principal():
                          "conversation would rewrite the whole cache, at 2x the price."))
         contexto_claude.append(tr(f"O contexto desta sessão está em {mil} mil tokens, perto da compactação automática "
                                   f"({ponto // 1000} mil). " + ANTES + " Se a tarefa for continuar, sugira ao usuário em "
-                                  "uma linha passar a limpo (skill promocao-limite:passar-a-limpo) e dar /clear antes da "
+                                  "uma linha passar a limpo (skill limit-stretch:passar-a-limpo) e dar /clear antes da "
                                   "compactação; se o pedido novo não depender desta conversa, sugira só o /clear.",
                                   f"This session's context is at {mil}k tokens, close to automatic compaction "
                                   f"({ponto // 1000}k). " + ANTES + " If the task will continue, suggest to the user in "
-                                  "one line saving a handoff (skill promocao-limite:passar-a-limpo) and running /clear "
+                                  "one line saving a handoff (skill limit-stretch:passar-a-limpo) and running /clear "
                                   "before compaction; if the new request doesn't depend on this conversation, suggest "
                                   "just /clear."))
         avisada = faixa

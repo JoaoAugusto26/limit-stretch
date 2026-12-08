@@ -1,4 +1,4 @@
-# statusline.py - a linha de status do promocao-limite: modelo e esforco, uso de 5 h e da semana (com a hora que
+# statusline.py - a linha de status do LimitStretch: modelo e esforco, uso de 5 h e da semana (com a hora que
 # zera), tamanho do contexto e se o cache esta quente. Le o JSON que o Claude Code manda (rate_limits, context_window,
 # prompt_cache, effort). O instalar.py liga esta linha no settings.json.
 # Campo que falta, vem nulo ou em outro formato some da linha; o resto continua (a linha nunca vira erro).

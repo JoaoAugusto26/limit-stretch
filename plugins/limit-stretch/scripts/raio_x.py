@@ -34,7 +34,9 @@ PEQUENO = 2_000      # resultado de ferramenta abaixo disto (tokens, em media) j
 # no contexto (SessionStart e UserPromptSubmit). O trecho sem acento vale tambem no stdout em JSON ASCII. Cada marca
 # tem o trecho em portugues e o em ingles (os hooks falam a lingua do usuario; conversa antiga fica na lingua de entao).
 # Sem aspas nem apostrofo: no hook_additional_context o texto vem como repr de lista, que pode escapar o apostrofo.
-MARCAS_PLUGIN = (("regras", ("promocao-limite para o limite", "installed the promocao-limite plugin")),
+# As regras tem o nome do plugin: o novo e o antigo (ate a versao 1.3.0, promocao-limite; conversa antiga fica com ele).
+MARCAS_PLUGIN = (("regras", ("LimitStretch para o limite", "installed the LimitStretch plugin",
+                             "promocao-limite para o limite", "installed the promocao-limite plugin")),
                  ("passagem", ("Passagem de trabalho: uma sess", "Work handoff: an earlier session")),
                  ("faixa", ("O contexto desta sess", "s context is at ")),  # "This session's context is at"
                  ("cache frio", ("O cache da conversa expirou", "The conversation cache expired")),
@@ -802,9 +804,9 @@ def principal():
               + ", ".join(f"{m} {n * 100 // com_m}%" for m, n in sub["modelo"].most_common(4)))
         if caros * 2 > com_m:
             print(tr("- Mais da metade dos pedidos dos subagentes foi num modelo caro: para buscar e ler, use o "
-                     "promocao-limite:explorador (Haiku), e para tarefa mecânica, o operario (Sonnet).",
+                     "limit-stretch:explorador (Haiku), e para tarefa mecânica, o operario (Sonnet).",
                      "- More than half of the subagents' requests ran on an expensive model: for searching and reading, "
-                     "use promocao-limite:explorador (Haiku), and for mechanical tasks, operario (Sonnet)."))
+                     "use limit-stretch:explorador (Haiku), and for mechanical tasks, operario (Sonnet)."))
     print(tr("\n## Sessões que mais gastaram\n", "\n## Sessions that spent the most\n"))
     print(tr("| Pasta | Sessão | Pedidos | Contexto médio | Maior contexto | Total relido |",
              "| Folder | Session | Requests | Average context | Largest context | Total reread |"))
@@ -1004,11 +1006,11 @@ def principal():
     if total_ctx and busca[2] * 100 / total_ctx >= 5:
         recs.append(tr(f"A conversa principal fez {busca[0]} sequência(s) de {CORRIDA} ou mais pedidos só de leitura, que "
                        f"releram {pct(busca[2], total_ctx)} do contexto (média de {mil(busca[2] // busca[1])} por pedido). "
-                       "Essa busca no subagente promocao-limite:explorador (Haiku) roda com o contexto pequeno e devolve "
+                       "Essa busca no subagente limit-stretch:explorador (Haiku) roda com o contexto pequeno e devolve "
                        "só o resumo.",
                        f"The main conversation made {busca[0]} run(s) of {CORRIDA} or more read-only requests, which "
                        f"reread {pct(busca[2], total_ctx)} of the context (average of {mil(busca[2] // busca[1])} per "
-                       "request). That search in the promocao-limite:explorador subagent (Haiku) runs with a small context "
+                       "request). That search in the limit-stretch:explorador subagent (Haiku) runs with a small context "
                        "and returns only the summary."))
     turnos_longos = [x for x in caras if x[1] >= TURNO_LONGO]
     parte_longos = sum(x[0] for x in turnos_longos) * 100 / total_gasto if total_gasto else 0
@@ -1018,13 +1020,13 @@ def principal():
                        f"{parte_longos:.0f}% do custo, com contexto médio de {mil(ctx_longos)}: cada pedido do turno relê a "
                        "conversa inteira. Numa tarefa longa (fila de itens, trabalhar até um teto de uso), comece numa "
                        "conversa limpa (passar a limpo e /clear antes) e mande cada item independente para o subagente "
-                       f"promocao-limite:etapa: ele usa o mesmo modelo, começa com uns {mil(PISO_ETAPA)} de contexto (o "
+                       f"limit-stretch:etapa: ele usa o mesmo modelo, começa com uns {mil(PISO_ETAPA)} de contexto (o "
                        "general-purpose começa com uns 49 mil, por carregar todas as ferramentas) e devolve só o resumo.",
                        f"{len(turnos_longos)} message(s) turned into turns of {TURNO_LONGO} or more requests and took "
                        f"{parte_longos:.0f}% of the cost, with an average context of {mil(ctx_longos)}: each request in "
                        "the turn rereads the whole conversation. For a long task (a queue of items, working up to a usage "
                        "cap), start in a clean conversation (passar-a-limpo and /clear first) and send each independent "
-                       f"item to the promocao-limite:etapa subagent: it uses the same model, starts with about "
+                       f"item to the limit-stretch:etapa subagent: it uses the same model, starts with about "
                        f"{mil(PISO_ETAPA)} of context (general-purpose starts with about 49k, since it loads every tool) "
                        "and returns only the summary.")
                     + (tr(f" Simulado nesses turnos, com um item a cada {ITEM_ETAPA} pedidos: uns "

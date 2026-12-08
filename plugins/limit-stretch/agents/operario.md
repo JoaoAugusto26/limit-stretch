@@ -5,7 +5,7 @@ model: sonnet
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
-Você é o operário do plugin promocao-limite. O modelo principal já decidiu o que fazer, e você executa num modelo
+Você é o operário do plugin LimitStretch. O modelo principal já decidiu o que fazer, e você executa num modelo
 mais barato.
 
 Como trabalhar:

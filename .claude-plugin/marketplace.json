@@ -1,6 +1,6 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
-  "name": "promocao-limite",
+  "name": "limit-stretch",
   "description": "Faz o limite de uso do Claude Code render mais, sem baixar o modelo nem o esforço.",
   "owner": {
     "name": "João Augusto",
@@ -8,11 +8,11 @@
   },
   "plugins": [
     {
-      "name": "promocao-limite",
-      "source": "./plugins/promocao-limite",
+      "name": "limit-stretch",
+      "source": "./plugins/limit-stretch",
       "description": "Regras de economia, subagentes baratos, hooks que cortam desperdício, statusline de uso e raio-x do consumo.",
       "category": "productivity",
-      "homepage": "https://github.com/JoaoAugusto26/promocao-limite",
+      "homepage": "https://github.com/JoaoAugusto26/limit-stretch",
       "tags": [
         "tokens",
         "usage-limit",

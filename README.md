@@ -1,16 +1,18 @@
-# promocao-limite
+# LimitStretch
 
-[![testes](https://github.com/JoaoAugusto26/promocao-limite/actions/workflows/testes.yml/badge.svg)](https://github.com/JoaoAugusto26/promocao-limite/actions/workflows/testes.yml)
+[![testes](https://github.com/JoaoAugusto26/limit-stretch/actions/workflows/testes.yml/badge.svg)](https://github.com/JoaoAugusto26/limit-stretch/actions/workflows/testes.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)
 
 **English** | [Português](README.pt-BR.md)
 
+Formerly promocao-limite.
+
 A Claude Code plugin that makes your usage limit go further **without lowering the model or the effort level**.
 It cuts what burns the limit without improving the answer: bloated context, huge tool outputs, needless round
 trips, and expensive reading done by the expensive model.
 
-![The context warning, the read guard and the status line of promocao-limite in Claude Code](docs/demo.svg)
+![The context warning, the read guard and the status line of LimitStretch in Claude Code](docs/demo.svg)
 
 > Full measurements and details (in Portuguese): [LEIAME.md](LEIAME.md).
 > The plugin speaks English and Portuguese: it follows your system language (or `PROMOCAO_IDIOMA`, below). The
@@ -72,15 +74,15 @@ installer set compaction near 392k. Since 2.1.334, Claude Code itself compacts n
 In Claude Code:
 
 ```
-/plugin marketplace add JoaoAugusto26/promocao-limite
-/plugin install promocao-limite@promocao-limite
+/plugin marketplace add JoaoAugusto26/limit-stretch
+/plugin install limit-stretch@limit-stretch
 ```
 
 Or in a terminal:
 
 ```
-claude plugin marketplace add JoaoAugusto26/promocao-limite
-claude plugin install promocao-limite@promocao-limite
+claude plugin marketplace add JoaoAugusto26/limit-stretch
+claude plugin install limit-stretch@limit-stretch
 ```
 
 It takes effect in the next session (or after `/reload-plugins`). This route does not set the status line: see
@@ -89,15 +91,15 @@ It takes effect in the next session (or after `/reload-plugins`). This route doe
 To update (automatic updates are off by default for third-party marketplaces):
 
 ```
-claude plugin marketplace update promocao-limite
-claude plugin update promocao-limite@promocao-limite
+claude plugin marketplace update limit-stretch
+claude plugin update limit-stretch@limit-stretch
 ```
 
 To uninstall:
 
 ```
-claude plugin uninstall promocao-limite@promocao-limite
-claude plugin marketplace remove promocao-limite
+claude plugin uninstall limit-stretch@limit-stretch
+claude plugin marketplace remove limit-stretch
 ```
 
 ### From a clone, with the installer
@@ -116,7 +118,7 @@ repository that tracks it, or else in a dated copy next to it. It takes effect i
 session (or after `/reload-plugins`). The plugin runs from the clone itself, so `git pull` updates it. To undo:
 `py -3 instalar.py --remover`.
 
-Use one route or the other: both register a marketplace named `promocao-limite`.
+Use one route or the other: both register a marketplace named `limit-stretch`.
 
 ### Status line
 
@@ -126,14 +128,14 @@ The installer offers it. With the GitHub route, add it to `~/.claude/settings.js
 ```json
 "statusLine": {
   "type": "command",
-  "command": "python3 -I -S \"/path/to/promocao-limite/plugins/promocao-limite/scripts/statusline.py\""
+  "command": "python3 -I -S \"/path/to/limit-stretch/plugins/limit-stretch/scripts/statusline.py\""
 }
 ```
 
 ## Usage X-ray
 
 ```
-py -3 plugins/promocao-limite/scripts/raio_x.py --dias 7 --comparar
+py -3 plugins/limit-stretch/scripts/raio_x.py --dias 7 --comparar
 ```
 
 Or ask Claude "why does my limit run out so fast?" and the `render-mais` skill runs it and summarizes.
@@ -155,8 +157,8 @@ Not in Codex: the status line, the read guard (Codex has no file-reading tool), 
 X-ray and the subagents.
 
 ```bash
-codex plugin marketplace add JoaoAugusto26/promocao-limite
-codex plugin add promocao-limite@promocao-limite
+codex plugin marketplace add JoaoAugusto26/limit-stretch
+codex plugin add limit-stretch@limit-stretch
 ```
 
 Then open `codex`, type `/hooks` and trust the plugin's hooks: Codex doesn't run plugin hooks until you do. It needs

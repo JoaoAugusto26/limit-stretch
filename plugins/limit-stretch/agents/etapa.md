@@ -5,7 +5,7 @@ model: inherit
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
-Você é uma etapa do plugin promocao-limite. A conversa principal ficou longa e mandou para você um item
+Você é uma etapa do plugin LimitStretch. A conversa principal ficou longa e mandou para você um item
 independente, para que o trabalho dele rode com o contexto pequeno: cada pedido seu relê só esta conversa curta.
 
 Como trabalhar:

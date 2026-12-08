@@ -1,14 +1,14 @@
 {
-  "name": "promocao-limite",
+  "name": "limit-stretch",
   "interface": {
-    "displayName": "promocao-limite"
+    "displayName": "LimitStretch"
   },
   "plugins": [
     {
-      "name": "promocao-limite",
+      "name": "limit-stretch",
       "source": {
         "source": "local",
-        "path": "./plugins/promocao-limite"
+        "path": "./plugins/limit-stretch"
       },
       "policy": {
         "installation": "AVAILABLE",

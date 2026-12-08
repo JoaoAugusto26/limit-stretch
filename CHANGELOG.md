@@ -1,7 +1,28 @@
 # Changelog
 
 Notable changes to the plugin. Versions follow [Semantic Versioning](https://semver.org/). Claude Code only delivers
-an update when `version` in [`plugin.json`](plugins/promocao-limite/.claude-plugin/plugin.json) changes.
+an update when `version` in [`plugin.json`](plugins/limit-stretch/.claude-plugin/plugin.json) changes.
+
+## [2.0.0] - 2026-12-08
+
+### Changed
+- Renamed from promocao-limite to LimitStretch: plugin `limit-stretch@limit-stretch`, repository
+  `JoaoAugusto26/limit-stretch` (GitHub redirects the old URL). The new plugin id breaks existing installations; to
+  move over:
+  - Installed with `instalar.py`: update the clone and run the installer again (`py -3 instalar.py`, or
+    `python3 instalar.py` on macOS and Linux). It removes the old installation (marketplace, plugin and status line)
+    and turns on the new one; `--remover` removes both.
+  - Installed from GitHub: `/plugin uninstall promocao-limite@promocao-limite` and
+    `/plugin marketplace remove promocao-limite`, then install the new one with
+    `/plugin marketplace add JoaoAugusto26/limit-stretch` and `/plugin install limit-stretch@limit-stretch`. A status
+    line set by hand now points at `plugins/limit-stretch/scripts/statusline.py`.
+  - Codex: `codex plugin remove promocao-limite@promocao-limite`, then add the new marketplace
+    (`codex plugin marketplace add JoaoAugusto26/limit-stretch` and `codex plugin add limit-stretch@limit-stretch`).
+- Installer: the copy of the previous settings is now `settings.json.antes-limit-stretch-<date>`.
+
+The `PROMOCAO_*` environment variables, the skill and subagent names (`passar-a-limpo`, `render-mais`, `explorador`,
+`operario`, `etapa`) stay the same. The usage X-ray still recognizes what the plugin did in conversations from before
+the rename.
 
 ## [1.3.0] - 2026-12-08
 
