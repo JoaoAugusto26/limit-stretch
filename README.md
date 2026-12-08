@@ -107,7 +107,8 @@ py -3 instalar.py
 
 The installer registers the folder as a plugin marketplace in `~/.claude/settings.json`, enables the
 plugin, offers the status line (and to remove the old `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=40`, if an earlier version
-set it), and backs up `settings.json` first. It takes effect in the next
+set it), and keeps the previous `settings.json`: with a commit before and after, if your `~/.claude` folder is a git
+repository that tracks it, or else in a dated copy next to it. It takes effect in the next
 session (or after `/reload-plugins`). The plugin runs from the clone itself, so `git pull` updates it. To undo:
 `py -3 instalar.py --remover`.
 

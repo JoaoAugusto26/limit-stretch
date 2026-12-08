@@ -107,7 +107,8 @@ py -3 instalar.py
 
 O instalador registra a pasta como marketplace de plugins em `~/.claude/settings.json`, ativa o plugin,
 oferece a linha de status (e tirar o antigo `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=40`, se uma versão anterior o pôs) e
-faz backup do `settings.json` antes. Vale a partir da próxima
+guarda o `settings.json` de antes: com um commit antes e outro depois, se a sua pasta `~/.claude` for um repositório git
+que acompanha o arquivo, ou numa cópia com a data ao lado dele. Vale a partir da próxima
 sessão (ou depois de `/reload-plugins`). O plugin roda do próprio clone, então um `git pull` o atualiza. Para
 desfazer: `py -3 instalar.py --remover`.
 

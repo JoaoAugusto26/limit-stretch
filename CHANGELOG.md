@@ -3,6 +3,13 @@
 Notable changes to the plugin. Versions follow [Semantic Versioning](https://semver.org/). Claude Code only delivers
 an update when `version` in [`plugin.json`](plugins/promocao-limite/.claude-plugin/plugin.json) changes.
 
+## [Unreleased]
+
+### Changed
+- Installer: when `settings.json` is tracked by a git repository (for example, `~/.claude` kept in git), it
+  commits the state before and after its change instead of writing a `settings.json.antes-promocao-<date>` copy. Without
+  git, or if the commit fails, it falls back to the copy.
+
 ## [1.1.0] - 2026-12-07
 
 ### Added

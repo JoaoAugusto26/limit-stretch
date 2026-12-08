@@ -91,7 +91,8 @@ O instalador:
 - liga o plugin;
 - pergunta se você quer a linha de status;
 - se uma versão antiga dele pôs o `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=40`, oferece tirar (agora ele atrasa a compactação);
-- guarda antes uma cópia do `settings.json`.
+- guarda o `settings.json` de antes: se a pasta `~/.claude` for um repositório git que acompanha o arquivo, com um
+  commit antes e outro depois; senão, numa cópia `settings.json.antes-promocao-<data>`.
 
 Vale a partir da próxima sessão (ou de `/reload-plugins`). Para desfazer: `py -3 instalar.py --remover`.
 

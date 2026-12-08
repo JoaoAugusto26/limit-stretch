@@ -783,6 +783,39 @@ cfg.write_text(json.dumps({"env": None, "hooks": {}}), encoding="utf-8")
 r = inst("--remover")
 confere(r.returncode == 0 and "não estava instalado" in r.stdout, "remover sem nada instalado (e env nulo) não muda nada")
 
+# Com o settings.json num repositório git que já acompanha o arquivo: commit do estado de antes e do de depois, sem
+# cópia. Uma mudança de fora ainda sem commit vira o commit de antes.
+if shutil.which("git"):
+    rep = TMP / "com-git"
+    rep.mkdir()
+    g = lambda *a: subprocess.run(["git", "-C", str(rep), *a], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    cg = rep / "settings.json"
+    cg.write_text(json.dumps({"hooks": {}}), encoding="utf-8")
+    for passo in (("init", "-q"), ("config", "user.name", "Teste"), ("config", "user.email", "teste@exemplo.com"),
+                  ("add", "settings.json"), ("commit", "-q", "-m", "inicial")):
+        g(*passo)
+    cg.write_text(json.dumps({"hooks": {}, "outra": 1}), encoding="utf-8")
+    ig = lambda *a: subprocess.run([sys.executable, str(RAIZ / "instalar.py"), "--settings", str(cg), *a], input="n\n",
+                                   capture_output=True, text=True, encoding="utf-8", timeout=60)
+    r = ig()
+    confere(g("log", "--format=%s").stdout.split("\n")[:3] == ["promocao-limite: liga o plugin",
+            "settings.json: estado antes do instalador do promocao-limite", "inicial"]
+            and not g("status", "--porcelain").stdout.strip() and not list(rep.glob("settings.json.antes-promocao-*"))
+            and "Commit no git" in r.stdout, "settings.json no git: commit antes e depois, e nenhuma cópia")
+    ig("--remover")
+    confere(g("log", "-1", "--format=%s").stdout.strip() == "promocao-limite: desliga o plugin"
+            and json.loads(cg.read_text(encoding="utf-8")) == {"hooks": {}, "outra": 1}
+            and not list(rep.glob("settings.json.antes-promocao-*")), "remover também commita, sem cópia")
+    # Commit que falha (outro git segurando o índice; sem nome e e-mail dá no mesmo): o instalador volta para a cópia
+    (rep / ".git" / "index.lock").write_text("", encoding="utf-8")
+    cg.write_text(json.dumps({"hooks": {}, "terceira": 1}), encoding="utf-8")
+    r = ig()
+    (rep / ".git" / "index.lock").unlink()
+    confere(len(list(rep.glob("settings.json.antes-promocao-*"))) == 1 and "Cópia do anterior" in r.stdout
+            and "promocao-limite@promocao-limite" in cg.read_text(encoding="utf-8"), "commit que falha: cai na cópia e instala igual")
+else:
+    print("pulado: sem git neste sistema, os testes do commit do instalador não rodaram")
+
 # Windows, Mac e Linux: a linha de status usa py -3 onde o py existe e python3 onde não existe; reinstalar e remover
 # reconhecem as duas formas
 cfg.write_text("{}", encoding="utf-8")

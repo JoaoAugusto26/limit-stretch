@@ -7,7 +7,8 @@ Uso, dentro da pasta do repositório (no Mac e no Linux, python3 no lugar de py 
 
 O que muda: o ~/.claude/settings.json (no Windows, %USERPROFILE%\\.claude\\settings.json) ganha a loja "promocao-limite" em extraKnownMarketplaces (fonte
 "directory" apontando para esta pasta), o "promocao-limite@promocao-limite": true em enabledPlugins e, se você
-aceitar, o statusLine. Antes de mexer, guarda uma cópia: settings.json.antes-promocao-<data>.
+aceitar, o statusLine. Antes de mexer, guarda o estado anterior: se o settings.json estiver num repositório git que
+já acompanha o arquivo, com um commit antes e outro depois; senão, numa cópia settings.json.antes-promocao-<data>.
 Vale a partir da próxima sessão (ou de /reload-plugins).
 Opção de teste: --settings ARQUIVO (no lugar do settings.json de verdade).
 """
@@ -15,6 +16,7 @@ import argparse
 import datetime
 import json
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -60,8 +62,44 @@ def ler(caminho):
     return s
 
 
-def gravar(caminho, dados):
-    if caminho.exists():
+def git_do_settings(caminho):
+    """O git, se o settings.json estiver num repositório git que já acompanha o arquivo; senão None. Quem guarda a
+    pasta do Claude Code no git ganha commits no lugar da cópia settings.json.antes-promocao-<data>."""
+    git = shutil.which("git")
+    if not git or not caminho.exists():
+        return None
+    try:
+        r = subprocess.run([git, "-C", str(caminho.parent), "ls-files", "--error-unmatch", "--", caminho.name],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return git if r.returncode == 0 else None
+
+
+def commit(git, caminho, mensagem):
+    """Commita só o settings.json, se ele mudou. Devolve o hash curto, "" se não havia o que commitar e None se o git
+    falhou (sem nome e e-mail configurados, no meio de um merge...)."""
+    base = [git, "-C", str(caminho.parent)]
+    rodar = lambda *a: subprocess.run(base + list(a), capture_output=True, text=True, encoding="utf-8",
+                                      errors="replace", timeout=60)
+    try:
+        mudou = rodar("status", "--porcelain", "--", caminho.name)
+        if mudou.returncode != 0:
+            return None
+        if not mudou.stdout.strip():
+            return ""
+        if rodar("commit", "-q", "-m", mensagem, "--", caminho.name).returncode != 0:
+            return None
+        return rodar("rev-parse", "--short", "HEAD").stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def gravar(caminho, dados, motivo):
+    git = git_do_settings(caminho)
+    if git and commit(git, caminho, "settings.json: estado antes do instalador do promocao-limite") is None:
+        git = None  # o git falhou: o estado anterior vai para a cópia, como sem git
+    if caminho.exists() and not git:
         copia = caminho.with_name(f"{caminho.name}.antes-promocao-{datetime.datetime.now():%Y%m%d-%H%M%S}")
         shutil.copy2(caminho, copia)
         print(f"Cópia do anterior: {copia}")
@@ -69,6 +107,13 @@ def gravar(caminho, dados):
     tmp = caminho.with_suffix(".tmp")
     tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     tmp.replace(caminho)
+    if git:
+        h = commit(git, caminho, f"promocao-limite: {motivo}")
+        if h:
+            print(f"Commit no git de {caminho.parent}: {h} (o estado anterior fica no histórico).")
+        else:
+            print(f"Aviso: o commit no git de {caminho.parent} falhou. O settings.json mudou; o estado anterior está no "
+                  "último commit.")
 
 
 def instalar(caminho):
@@ -94,7 +139,7 @@ def instalar(caminho):
     if json.dumps(s, sort_keys=True) == antes:
         print("Já estava instalado. Nada mudou.")
         return 0
-    gravar(caminho, s)
+    gravar(caminho, s, "liga o plugin")
     print(f"Pronto: o plugin {ID} está ligado. Vale a partir da próxima sessão (ou rode /reload-plugins).")
     return 0
 
@@ -114,7 +159,7 @@ def remover(caminho):
     if json.dumps(s, sort_keys=True) == antes:
         print("O plugin não estava instalado. Nada mudou.")
         return 0
-    gravar(caminho, s)
+    gravar(caminho, s, "desliga o plugin")
     print("Removido. Vale a partir da próxima sessão.")
     return 0
 
