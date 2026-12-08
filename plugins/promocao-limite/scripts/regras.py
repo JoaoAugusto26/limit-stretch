@@ -10,10 +10,13 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # o -I tira esta pasta do sys.path
+from idioma import tr  # noqa: E402
+
 VALIDADE_PASSAGEM = 48 * 3600  # segundos. De 28/11 a 05/12, 4 das 14 pausas de mais de 1 h passaram de 12 h, e
 # so 2 de 48 h (as duas de mais de 3 dias)
 
-REGRAS = """O usuário instalou o plugin promocao-limite para o limite de uso do Claude render mais. O modelo e o esforço continuam como ele escolheu; o objetivo é cortar o desperdício em volta. Preferências dele:
+REGRAS = tr("""O usuário instalou o plugin promocao-limite para o limite de uso do Claude render mais. O modelo e o esforço continuam como ele escolheu; o objetivo é cortar o desperdício em volta. Preferências dele:
 - Cada ida e volta de ferramenta reenvia a conversa inteira. Chamadas que não dependem uma da outra vão juntas numa mensagem só, e várias consultas ao mesmo sistema vão num script ou comando só.
 - Ler só o necessário: Grep e Glob antes de Read; arquivo grande com offset e limit; saída de comando com head, tail ou grep. Arquivo ou JSON inteiro não entra no contexto sem motivo.
 - Busca ampla (mais de 3 arquivos), log longo ou documentação vão para o subagente promocao-limite:explorador (Haiku), que devolve só o resumo.
@@ -24,7 +27,19 @@ REGRAS = """O usuário instalou o plugin promocao-limite para o limite de uso do
 - O advisor manda a conversa inteira, sem cache, para um modelo mais caro: cada chamada custa como uns 20 pedidos comuns, e mais quanto maior a conversa. Chame-o quando as instruções pedirem, de preferência cedo, com a conversa ainda pequena; numa conversa grande, evite chamadas repetidas.
 - Respostas diretas, sem repetir o que já foi dito e sem colar arquivos inteiros.
 - Quando o assunto mudar, sugerir /clear (é de graça). Para seguir na mesma tarefa com o contexto limpo, a skill promocao-limite:passar-a-limpo grava a passagem e o /clear substitui o /compact.
-- Testes: primeiro só os do que mudou; a bateria inteira no fim."""
+- Testes: primeiro só os do que mudou; a bateria inteira no fim.""",
+            """The user installed the promocao-limite plugin so Claude's usage limit goes further. The model and effort stay as they chose; the goal is to cut the waste around them. Their preferences:
+- Every tool round trip resends the whole conversation. Calls that don't depend on each other go together in a single message, and several queries to the same system go in a single script or command.
+- Read only what is needed: Grep and Glob before Read; large files with offset and limit; command output with head, tail or grep. A whole file or JSON doesn't enter the context without a reason.
+- Broad searches (more than 3 files), long logs or documentation go to the promocao-limite:explorador subagent (Haiku), which returns only the summary.
+- Mechanical, well-defined tasks (batch renames, generating repetitive files, applying the same change in several places) go to the promocao-limite:operario subagent (Sonnet).
+- Long tasks with independent items (a queue, a multi-step plan, working up to a usage cap): each item goes to the promocao-limite:etapa subagent (same model, starts with a small context) and only the summary comes back.
+- Text instead of images: screenshots only when the visual is the subject.
+- In the middle of a task, switching models, turning fast mode on or turning an MCP server on or off invalidates the cache and forces a full reread. Changing the effort on Opus 5.5 doesn't.
+- The advisor sends the whole conversation, without cache, to a more expensive model: each call costs about as much as 20 regular requests, and more the larger the conversation. Call it when the instructions ask for it, preferably early, while the conversation is still small; in a large conversation, avoid repeated calls.
+- Direct answers, without repeating what has already been said and without pasting whole files.
+- When the subject changes, suggest /clear (it's free). To keep going on the same task with a clean context, the promocao-limite:passar-a-limpo skill saves a handoff and /clear replaces /compact.
+- Tests: first only the ones for what changed; the full suite at the end.""")
 
 # JSON so em ASCII (os acentos viram á): sai certo em qualquer codificacao do console do Windows.
 
@@ -71,9 +86,12 @@ def aviso_passagem():
         return ""
     idade, arq = min(idades)
     quando = f"{int(idade // 60)} min" if idade < 5400 else f"{idade / 3600:.0f} h"
-    return (f"\n\nPassagem de trabalho: uma sessão anterior gravou o estado em {arq} há {quando}. "
-            "Se o pedido for continuar, leia esse arquivo antes de qualquer outra coisa e siga do próximo passo "
-            "dele, sem reler o projeto inteiro.")
+    return tr(f"\n\nPassagem de trabalho: uma sessão anterior gravou o estado em {arq} há {quando}. "
+              "Se o pedido for continuar, leia esse arquivo antes de qualquer outra coisa e siga do próximo passo "
+              "dele, sem reler o projeto inteiro.",
+              f"\n\nWork handoff: an earlier session saved its state in {arq} {quando} ago. "
+              "If the request is to continue, read that file before anything else and pick up from its next step, "
+              "without rereading the whole project.")
 
 
 print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",

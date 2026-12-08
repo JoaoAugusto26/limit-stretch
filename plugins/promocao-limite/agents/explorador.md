@@ -1,6 +1,6 @@
 ---
 name: explorador
-description: Explorador barato (Haiku) para buscar e ler. Acha arquivos, lê trechos, resume logs, saídas longas e documentação, e devolve só o essencial, com caminhos e linhas. Use para qualquer busca que leria mais de 3 arquivos, um log longo ou páginas de documentação. Não edita nada.
+description: Explorador barato (Haiku) para buscar e ler. Acha arquivos, lê trechos, resume logs, saídas longas e documentação, e devolve só o essencial, com caminhos e linhas. Use para qualquer busca que leria mais de 3 arquivos, um log longo ou páginas de documentação. Não edita nada. Cheap explorer (Haiku) for searching and reading; returns only the essentials, with paths and lines. Use for any search that would read more than 3 files, a long log or documentation pages. Does not edit.
 model: haiku
 tools: Read, Grep, Glob, Bash, WebFetch, WebSearch
 ---

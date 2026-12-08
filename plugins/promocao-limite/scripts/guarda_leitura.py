@@ -9,6 +9,9 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # o -I tira esta pasta do sys.path
+from idioma import tr  # noqa: E402
+
 LIBERADOS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".pdf", ".ipynb", ".svg"}
 
 
@@ -56,10 +59,14 @@ def principal():
     with open(marca, "w") as f:
         f.write(str(time.time()))
     tokens = tamanho // 4
-    motivo = (f"Arquivo grande ({linhas} linhas, {tamanho // 1024} KB, uns {tokens // 1000} mil tokens). Lido inteiro, "
-              "ele fica no contexto e é relido em todo pedido daqui para frente. Ache o trecho com Grep e leia com "
-              "offset/limit, ou peça ao subagente promocao-limite:explorador. Se precisar mesmo dele inteiro, repita "
-              "este mesmo Read e ele passa.")
+    motivo = tr(f"Arquivo grande ({linhas} linhas, {tamanho // 1024} KB, uns {tokens // 1000} mil tokens). Lido inteiro, "
+                "ele fica no contexto e é relido em todo pedido daqui para frente. Ache o trecho com Grep e leia com "
+                "offset/limit, ou peça ao subagente promocao-limite:explorador. Se precisar mesmo dele inteiro, repita "
+                "este mesmo Read e ele passa.",
+                f"Large file ({linhas} lines, {tamanho // 1024} KB, about {tokens // 1000}k tokens). Read whole, "
+                "it stays in context and is reread on every request from here on. Find the section with Grep and "
+                "read it with offset/limit, or ask the promocao-limite:explorador subagent. If you really need the "
+                "whole file, repeat this same Read and it will go through.")
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                              "permissionDecisionReason": motivo}}))
     return 0

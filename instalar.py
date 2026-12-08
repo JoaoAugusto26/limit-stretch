@@ -23,6 +23,8 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 NOME = "promocao-limite"
 ID = f"{NOME}@{NOME}"
+sys.path.insert(0, str(AQUI / "plugins" / NOME / "scripts"))
+from idioma import tr  # noqa: E402  (português ou inglês, conforme PROMOCAO_IDIOMA ou o locale)
 # A linha de status roda no shell do Claude Code. No Windows, o py acha o Python instalado (o python3 de la costuma ser
 # o atalho que abre a Microsoft Store); no Mac e no Linux, o py quase nunca existe e o Python e o python3.
 LINHA = (AQUI / "plugins" / NOME / "scripts" / "statusline.py").as_posix()
@@ -39,10 +41,10 @@ COMPACTAR_PCT = 40
 
 def pergunta(texto, padrao=True):
     try:
-        r = input(texto + (" [S/n] " if padrao else " [s/N] ")).strip().lower()
+        r = input(texto + (tr(" [S/n] ", " [Y/n] ") if padrao else tr(" [s/N] ", " [y/N] "))).strip().lower()
     except EOFError:
         r = ""
-    return padrao if not r else r.startswith("s")
+    return padrao if not r else r.startswith(("s", "y"))  # sim ou yes, nas duas línguas
 
 
 def ler(caminho):
@@ -51,14 +53,17 @@ def ler(caminho):
     try:
         s = json.loads(caminho.read_text(encoding="utf-8-sig"))  # -sig: aceita o BOM que o PowerShell 5.1 grava
     except ValueError:
-        sys.exit(f"{caminho} não é um JSON válido. Conserte o arquivo antes (nada foi alterado).")
+        sys.exit(tr(f"{caminho} não é um JSON válido. Conserte o arquivo antes (nada foi alterado).",
+                    f"{caminho} is not valid JSON. Fix the file first (nothing was changed)."))
     if not isinstance(s, dict):
-        sys.exit(f"{caminho} não é um objeto JSON (entre chaves). Conserte o arquivo antes (nada foi alterado).")
+        sys.exit(tr(f"{caminho} não é um objeto JSON (entre chaves). Conserte o arquivo antes (nada foi alterado).",
+                    f"{caminho} is not a JSON object (in braces). Fix the file first (nothing was changed)."))
     for chave in ("extraKnownMarketplaces", "enabledPlugins", "env", "statusLine"):
         if chave in s and s[chave] is None:
             s.pop(chave)  # nulo conta como ausente
         elif chave in s and not isinstance(s[chave], dict):
-            sys.exit(f'Em {caminho}, "{chave}" não é um objeto. Conserte o arquivo antes (nada foi alterado).')
+            sys.exit(tr(f'Em {caminho}, "{chave}" não é um objeto. Conserte o arquivo antes (nada foi alterado).',
+                        f'In {caminho}, "{chave}" is not an object. Fix the file first (nothing was changed).'))
     return s
 
 
@@ -97,12 +102,13 @@ def commit(git, caminho, mensagem):
 
 def gravar(caminho, dados, motivo):
     git = git_do_settings(caminho)
-    if git and commit(git, caminho, "settings.json: estado antes do instalador do promocao-limite") is None:
+    if git and commit(git, caminho, tr("settings.json: estado antes do instalador do promocao-limite",
+                                       "settings.json: state before the promocao-limite installer")) is None:
         git = None  # o git falhou: o estado anterior vai para a cópia, como sem git
     if caminho.exists() and not git:
         copia = caminho.with_name(f"{caminho.name}.antes-promocao-{datetime.datetime.now():%Y%m%d-%H%M%S}")
         shutil.copy2(caminho, copia)
-        print(f"Cópia do anterior: {copia}")
+        print(tr(f"Cópia do anterior: {copia}", f"Copy of the previous settings: {copia}"))
     caminho.parent.mkdir(parents=True, exist_ok=True)
     tmp = caminho.with_suffix(".tmp")
     tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -110,10 +116,13 @@ def gravar(caminho, dados, motivo):
     if git:
         h = commit(git, caminho, f"promocao-limite: {motivo}")
         if h:
-            print(f"Commit no git de {caminho.parent}: {h} (o estado anterior fica no histórico).")
+            print(tr(f"Commit no git de {caminho.parent}: {h} (o estado anterior fica no histórico).",
+                     f"Commit in git at {caminho.parent}: {h} (the previous state stays in the history)."))
         else:
-            print(f"Aviso: o commit no git de {caminho.parent} falhou. O settings.json mudou; o estado anterior está no "
-                  "último commit.")
+            print(tr(f"Aviso: o commit no git de {caminho.parent} falhou. O settings.json mudou; o estado anterior está no "
+                     "último commit.",
+                     f"Warning: the git commit at {caminho.parent} failed. The settings.json changed; the previous state is "
+                     "in the last commit."))
 
 
 def instalar(caminho):
@@ -123,24 +132,30 @@ def instalar(caminho):
     s.setdefault("enabledPlugins", {})[ID] = True
     atual = (s.get("statusLine") or {}).get("command")
     if atual in FORMAS:
-        print("A linha de status do plugin já está ligada.")
+        print(tr("A linha de status do plugin já está ligada.", "The plugin's status line is already on."))
     elif atual:
-        if pergunta(f"Você já tem uma linha de status ({atual[:60]}...). Trocar pela do plugin?", False):
+        if pergunta(tr(f"Você já tem uma linha de status ({atual[:60]}...). Trocar pela do plugin?",
+                       f"You already have a status line ({atual[:60]}...). Replace it with the plugin's?"), False):
             s["statusLine"] = {"type": "command", "command": STATUS}
-    elif pergunta("Ligar a linha de status (uso de 5 h e da semana, contexto e cache)?"):
+    elif pergunta(tr("Ligar a linha de status (uso de 5 h e da semana, contexto e cache)?",
+                     "Turn on the status line (5-hour and weekly usage, context and cache)?")):
         s["statusLine"] = {"type": "command", "command": STATUS}
-    if (s.get("env") or {}).get(COMPACTAR) == str(COMPACTAR_PCT) and pergunta(
+    if (s.get("env") or {}).get(COMPACTAR) == str(COMPACTAR_PCT) and pergunta(tr(
             f"O {COMPACTAR}={COMPACTAR_PCT}, que versões antigas deste instalador punham, agora atrasa a compactação: da "
             "versão 2.1.334 em diante, o Claude Code compacta perto de 367 mil tokens sozinho, e o ajuste volta a janela "
-            "para 1 milhão (compacta perto de 392 mil). Tirar o ajuste?"):
+            "para 1 milhão (compacta perto de 392 mil). Tirar o ajuste?",
+            f"The {COMPACTAR}={COMPACTAR_PCT} that older versions of this installer set now delays compaction: from "
+            "version 2.1.334 on, Claude Code compacts near 367k tokens on its own, and the setting brings the window back "
+            "to 1 million (compacts near 392k). Remove the setting?")):
         s["env"].pop(COMPACTAR)
         if not s["env"]:
             s.pop("env")
     if json.dumps(s, sort_keys=True) == antes:
-        print("Já estava instalado. Nada mudou.")
+        print(tr("Já estava instalado. Nada mudou.", "Already installed. Nothing changed."))
         return 0
-    gravar(caminho, s, "liga o plugin")
-    print(f"Pronto: o plugin {ID} está ligado. Vale a partir da próxima sessão (ou rode /reload-plugins).")
+    gravar(caminho, s, tr("liga o plugin", "turn the plugin on"))
+    print(tr(f"Pronto: o plugin {ID} está ligado. Vale a partir da próxima sessão (ou rode /reload-plugins).",
+             f"Done: the plugin {ID} is on. It takes effect from the next session (or run /reload-plugins)."))
     return 0
 
 
@@ -157,10 +172,10 @@ def remover(caminho):
         if chave in s and not s[chave]:
             s.pop(chave)
     if json.dumps(s, sort_keys=True) == antes:
-        print("O plugin não estava instalado. Nada mudou.")
+        print(tr("O plugin não estava instalado. Nada mudou.", "The plugin was not installed. Nothing changed."))
         return 0
-    gravar(caminho, s, "desliga o plugin")
-    print("Removido. Vale a partir da próxima sessão.")
+    gravar(caminho, s, tr("desliga o plugin", "turn the plugin off"))
+    print(tr("Removido. Vale a partir da próxima sessão.", "Removed. It takes effect from the next session."))
     return 0
 
 
@@ -170,13 +185,16 @@ def main():
         sys.stderr.reconfigure(encoding="utf-8")  # o aviso do sys.exit tambem (pipe no Windows e cp1252)
     except AttributeError:
         pass
-    p = argparse.ArgumentParser(description="Liga ou desliga o plugin promocao-limite.")
+    p = argparse.ArgumentParser(description=tr("Liga ou desliga o plugin promocao-limite.",
+                                               "Turns the promocao-limite plugin on, or off with --remover."))
     p.add_argument("--remover", action="store_true")
-    p.add_argument("--settings", help="settings.json a usar (padrão: ~/.claude/settings.json)")
+    p.add_argument("--settings", help=tr("settings.json a usar (padrão: ~/.claude/settings.json)",
+                                         "settings.json to use (default: ~/.claude/settings.json)"))
     a = p.parse_args()
     caminho = Path(a.settings) if a.settings else Path.home() / ".claude" / "settings.json"
     if not (AQUI / ".claude-plugin" / "marketplace.json").exists():
-        sys.exit("Rode o instalar.py de dentro da pasta do repositório promocao-limite.")
+        sys.exit(tr("Rode o instalar.py de dentro da pasta do repositório promocao-limite.",
+                    "Run instalar.py from inside the promocao-limite repository folder."))
     return remover(caminho) if a.remover else instalar(caminho)
 
 

@@ -10,6 +10,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # o -I tira esta pasta do sys.path
 import compactacao  # noqa: E402
+from idioma import tr  # noqa: E402
 
 VERDE, AMARELO, VERMELHO, CINZA, FIM = "\033[32m", "\033[33m", "\033[31m", "\033[90m", "\033[0m"
 
@@ -68,10 +69,10 @@ def principal():
     p = num(cinco.get("used_percentage"))
     if p is not None:
         zera = hora_local(cinco.get("resets_at")) if cinco.get("resets_at") else None
-        partes.append(f"{cor(p)}5h {p:.0f}%{FIM}" + (f"{CINZA} zera {zera}{FIM}" if zera else ""))
+        partes.append(f"{cor(p)}5h {p:.0f}%{FIM}" + (f"{CINZA} {tr('zera', 'resets')} {zera}{FIM}" if zera else ""))
     p = num(semana.get("used_percentage"))
     if p is not None:
-        partes.append(f"{cor(p)}semana {p:.0f}%{FIM}")
+        partes.append(f"{cor(p)}{tr('semana', 'week')} {p:.0f}%{FIM}")
     cw = obj(d.get("context_window"))
     p = num(cw.get("used_percentage"))
     if p is not None:
@@ -81,13 +82,17 @@ def principal():
         ponto = ponto_compactacao(janela, obj(m).get("id") if isinstance(m, dict) else m, d.get("version"),
                                   ws if isinstance(ws, str) else None) if janela >= 100_000 else None
         if tokens and ponto:  # "contexto 120/367 mil": a cor sobe conforme chega perto da compactacao automatica
-            partes.append(f"{cor(tokens * 100 / ponto)}contexto {tokens / 1000:.0f}/{ponto / 1000:.0f} mil{FIM}")
+            partes.append(cor(tokens * 100 / ponto)
+                          + tr(f"contexto {tokens / 1000:.0f}/{ponto / 1000:.0f} mil",
+                               f"context {tokens / 1000:.0f}k/{ponto / 1000:.0f}k") + FIM)
         else:
-            partes.append(f"{cor(p * 2)}contexto {tokens / 1000:.0f} mil{FIM}" if tokens else f"contexto {p:.0f}%")
+            partes.append(f"{cor(p * 2)}{tr(f'contexto {tokens / 1000:.0f} mil', f'context {tokens / 1000:.0f}k')}{FIM}"
+                          if tokens else tr(f"contexto {p:.0f}%", f"context {p:.0f}%"))
     pc = obj(d.get("prompt_cache"))
     if pc:
         acerto = num(pc.get("hit_ratio"))
-        partes.append(f"{CINZA}cache {'quente' if pc.get('warm') else 'frio'}"
+        quente = pc.get("warm")
+        partes.append(f"{CINZA}cache {tr('quente' if quente else 'frio', 'warm' if quente else 'cold')}"
                       + (f" {acerto * 100:.0f}%" if acerto is not None else "") + FIM)
     print(" │ ".join(partes))
     return 0

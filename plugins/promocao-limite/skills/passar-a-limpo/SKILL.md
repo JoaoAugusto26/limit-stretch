@@ -1,6 +1,6 @@
 ---
 name: passar-a-limpo
-description: Grava o estado da tarefa num arquivo curto (.claude/passagem.md) para continuar depois de um /clear, em vez de pagar um /compact. Use quando o contexto passar de uns 300 mil tokens no meio de uma tarefa, quando o aviso de contexto do plugin aparecer, antes de uma pausa longa, ou quando o usuário pedir "passa a limpo", "prepara para o /clear" ou "salva onde paramos".
+description: Grava o estado da tarefa num arquivo curto (.claude/passagem.md) para continuar depois de um /clear, em vez de pagar um /compact. Use quando o contexto passar de uns 300 mil tokens no meio de uma tarefa, quando o aviso de contexto do plugin aparecer, antes de uma pausa longa, ou quando o usuário pedir "passa a limpo", "prepara para o /clear" ou "salva onde paramos". Saves the task state to a short file to continue after a /clear instead of a /compact. Use when the context passes about 300k tokens mid-task, when the plugin's context warning appears, before a long break, or when the user says "write a handoff", "get ready for /clear" or "save where we left off".
 ---
 
 # Passar a limpo

@@ -23,6 +23,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # o -I tira esta pasta do sys.path
 import compactacao  # noqa: E402
+from idioma import tr  # noqa: E402
 
 FAIXAS = [150_000, 300_000, 500_000, 750_000]
 PERTO = 0.8          # aviso de compactacao proxima: 80% do ponto. Com o ponto em 367 mil (o padrao), as faixas de 300,
@@ -30,8 +31,10 @@ PERTO = 0.8          # aviso de compactacao proxima: 80% do ponto. Com o ponto e
 CACHE_MIN = 60       # validade do cache da conversa na assinatura (minutos)
 CACHE_AVISO = 150_000  # abaixo disso, reler sem cache custa pouco: nao vale o aviso
 JANELA_GRANDE = 200_000  # o hook nao sabe a janela: acima disto ela e a de 1 milhao, e o ponto citado vale
-ANTES = ("Medido antes desta mensagem: se a conversa acabou de ser compactada (ela começa com um resumo), o número "
-         "já não vale e não precisa ser repetido ao usuário.")
+ANTES = tr("Medido antes desta mensagem: se a conversa acabou de ser compactada (ela começa com um resumo), o número "
+           "já não vale e não precisa ser repetido ao usuário.",
+           "Measured before this message: if the conversation was just compacted (it starts with a summary), the number "
+           "no longer holds and doesn't need to be repeated to the user.")
 LONGA = 20           # chamadas de ferramenta no mesmo turno a partir das quais o aviso fala no meio dele
 
 
@@ -133,10 +136,14 @@ def aviso_no_meio(d, estado):
                 avisada = faixa
             elif faixa > avisada:
                 mil = ctx // 1000
-                onde = f"o Claude Code compacta sozinho perto de {ponto // 1000} mil" if JANELA_GRANDE <= ctx < ponto else ""
-                print(json.dumps({"systemMessage": f"Contexto com {mil} mil tokens no meio de uma tarefa longa"
-                                                   + (f" ({onde})" if onde else "") + ": cada pedido relê tudo isso.",
-                                  "hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": (
+                onde = (tr(f"o Claude Code compacta sozinho perto de {ponto // 1000} mil",
+                           f"Claude Code auto-compacts near {ponto // 1000}k") if JANELA_GRANDE <= ctx < ponto else "")
+                print(json.dumps({"systemMessage": tr(
+                                      f"Contexto com {mil} mil tokens no meio de uma tarefa longa"
+                                      + (f" ({onde})" if onde else "") + ": cada pedido relê tudo isso.",
+                                      f"Context at {mil}k tokens in the middle of a long task"
+                                      + (f" ({onde})" if onde else "") + ": every request rereads all of it."),
+                                  "hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": tr(
                                       f"O contexto desta sessão está em {mil} mil tokens no meio de uma tarefa longa "
                                       f"({chamadas} chamadas de ferramenta neste turno" + (f"; {onde}" if onde else "")
                                       + "), e cada pedido relê tudo isso. "
@@ -144,7 +151,15 @@ def aviso_no_meio(d, estado):
                                       "promocao-limite:etapa (mesmo modelo, começa com o contexto pequeno; busca e "
                                       "leitura ampla vão para o promocao-limite:explorador): eles "
                                       "trabalham com o contexto pequeno e devolvem só o resumo. Com o usuário por perto, "
-                                      "sugira passar a limpo e /clear entre as etapas.")}}))
+                                      "sugira passar a limpo e /clear entre as etapas.",
+                                      f"This session's context is at {mil}k tokens in the middle of a long task "
+                                      f"({chamadas} tool calls in this turn" + (f"; {onde}" if onde else "")
+                                      + "), and every request rereads all of it. "
+                                      "If much is still left, send each independent item to the "
+                                      "promocao-limite:etapa subagent (same model, starts with a small context; searches "
+                                      "and broad reading go to promocao-limite:explorador): they "
+                                      "work with a small context and return only the summary. With the user around, "
+                                      "suggest a handoff (passar-a-limpo) and /clear between the steps.")}}))
                 avisada = faixa
     gravar_meio(estado, chamadas, avisada)
     return 0
@@ -174,9 +189,12 @@ def principal():
     frio = None
     if quando and parado > validade and ctx >= CACHE_AVISO:
         horas = f"{parado / 60:.0f} h" if parado >= 90 else f"{parado:.0f} min"
-        frio = (f"Faz {horas} desde a última resposta: o cache desta conversa expirou. Se o Claude Code não compactar "
-                f"sozinho (com o resumo feito enquanto você estava fora), esta mensagem relê {mil} mil tokens sem "
-                "desconto. Assunto novo sai bem mais barato com /clear ou numa sessão nova.")
+        frio = tr(f"Faz {horas} desde a última resposta: o cache desta conversa expirou. Se o Claude Code não compactar "
+                  f"sozinho (com o resumo feito enquanto você estava fora), esta mensagem relê {mil} mil tokens sem "
+                  "desconto. Assunto novo sai bem mais barato com /clear ou numa sessão nova.",
+                  f"It's been {horas} since the last reply: this conversation's cache has expired. Unless Claude Code "
+                  f"auto-compacts (with a summary made while you were away), this message rereads {mil}k tokens at "
+                  "full price. A new subject is much cheaper with /clear or in a new session.")
     try:
         avisada = int(open(estado).read() or 0)
     except (OSError, ValueError):
@@ -191,30 +209,50 @@ def principal():
         # Na volta da pausa, so o aviso do cache. O da faixa fica para a proxima mensagem: se o Claude Code compactar
         # agora, o tamanho medido aqui ja nao vale.
         avisos.append(frio)
-        contexto_claude.append(f"O cache da conversa expirou (mais de 1 hora parada), com {mil} mil tokens de contexto. "
-                               + ANTES + " Se o pedido for de outro assunto, sugira /clear ou uma sessão nova em uma "
-                               "linha, antes de começar.")
+        contexto_claude.append(tr(f"O cache da conversa expirou (mais de 1 hora parada), com {mil} mil tokens de contexto. "
+                                  + ANTES + " Se o pedido for de outro assunto, sugira /clear ou uma sessão nova em uma "
+                                  "linha, antes de começar.",
+                                  f"The conversation cache expired (idle for more than 1 hour), with {mil}k tokens of "
+                                  "context. " + ANTES + " If the request is about another subject, suggest /clear or a "
+                                  "new session in one line, before starting."))
     elif faixa > avisada and faixa == perto:
         # Perto da compactacao automatica: passar a limpo agora e dar /clear recomeca pequeno, em vez de seguir crescendo
         # ate o resumo automatico (que perde detalhe).
-        avisos.append(f"Contexto com {mil} mil tokens: o Claude Code compacta sozinho perto de {ponto // 1000} mil. "
-                      "Se a tarefa continua, a skill passar-a-limpo grava o estado agora e o /clear recomeça com o "
-                      "contexto pequeno, sem esperar o resumo automático, que perde detalhe. Assunto novo? /clear (de "
-                      "graça). Vai parar por mais de 1 h? Passe a limpo antes: na volta, a conversa reescreveria o "
-                      "cache inteiro, a 2x o preço.")
-        contexto_claude.append(f"O contexto desta sessão está em {mil} mil tokens, perto da compactação automática "
-                               f"({ponto // 1000} mil). " + ANTES + " Se a tarefa for continuar, sugira ao usuário em "
-                               "uma linha passar a limpo (skill promocao-limite:passar-a-limpo) e dar /clear antes da "
-                               "compactação; se o pedido novo não depender desta conversa, sugira só o /clear.")
+        avisos.append(tr(f"Contexto com {mil} mil tokens: o Claude Code compacta sozinho perto de {ponto // 1000} mil. "
+                         "Se a tarefa continua, a skill passar-a-limpo grava o estado agora e o /clear recomeça com o "
+                         "contexto pequeno, sem esperar o resumo automático, que perde detalhe. Assunto novo? /clear (de "
+                         "graça). Vai parar por mais de 1 h? Passe a limpo antes: na volta, a conversa reescreveria o "
+                         "cache inteiro, a 2x o preço.",
+                         f"Context at {mil}k tokens: Claude Code auto-compacts near {ponto // 1000}k. "
+                         "If the task goes on, the passar-a-limpo skill saves the state now and /clear starts over with a "
+                         "small context, without waiting for the automatic summary, which loses detail. New subject? "
+                         "/clear (free). Stepping away for more than 1 h? Save a handoff first: on your return, the "
+                         "conversation would rewrite the whole cache, at 2x the price."))
+        contexto_claude.append(tr(f"O contexto desta sessão está em {mil} mil tokens, perto da compactação automática "
+                                  f"({ponto // 1000} mil). " + ANTES + " Se a tarefa for continuar, sugira ao usuário em "
+                                  "uma linha passar a limpo (skill promocao-limite:passar-a-limpo) e dar /clear antes da "
+                                  "compactação; se o pedido novo não depender desta conversa, sugira só o /clear.",
+                                  f"This session's context is at {mil}k tokens, close to automatic compaction "
+                                  f"({ponto // 1000}k). " + ANTES + " If the task will continue, suggest to the user in "
+                                  "one line saving a handoff (skill promocao-limite:passar-a-limpo) and running /clear "
+                                  "before compaction; if the new request doesn't depend on this conversation, suggest "
+                                  "just /clear."))
         avisada = faixa
     elif faixa > avisada:
-        avisos.append(f"Contexto com {mil} mil tokens: cada mensagem relê tudo isso e gasta o limite"
-                      + (f" (o Claude Code compacta sozinho perto de {ponto // 1000} mil)" if JANELA_GRANDE <= ctx < ponto else "")
-                      + ". Assunto novo? /clear (de graça). Mesmo assunto? A skill passar-a-limpo grava o estado e o "
-                      "/clear substitui o /compact. Vai parar por mais de 1 h? Passe a limpo antes: na volta, a conversa "
-                      "reescreveria o cache inteiro, a 2x o preço.")
-        contexto_claude.append(f"O contexto desta sessão está em {mil} mil tokens. " + ANTES + " Se o pedido novo não "
-                               "depender desta conversa, vale sugerir /clear ao usuário em uma linha.")
+        avisos.append(tr(f"Contexto com {mil} mil tokens: cada mensagem relê tudo isso e gasta o limite"
+                         + (f" (o Claude Code compacta sozinho perto de {ponto // 1000} mil)" if JANELA_GRANDE <= ctx < ponto else "")
+                         + ". Assunto novo? /clear (de graça). Mesmo assunto? A skill passar-a-limpo grava o estado e o "
+                         "/clear substitui o /compact. Vai parar por mais de 1 h? Passe a limpo antes: na volta, a conversa "
+                         "reescreveria o cache inteiro, a 2x o preço.",
+                         f"Context at {mil}k tokens: every message rereads all of it and uses up the limit"
+                         + (f" (Claude Code auto-compacts near {ponto // 1000}k)" if JANELA_GRANDE <= ctx < ponto else "")
+                         + ". New subject? /clear (free). Same subject? The passar-a-limpo skill saves the state and "
+                         "/clear replaces /compact. Stepping away for more than 1 h? Save a handoff first: on your return, "
+                         "the conversation would rewrite the whole cache, at 2x the price."))
+        contexto_claude.append(tr(f"O contexto desta sessão está em {mil} mil tokens. " + ANTES + " Se o pedido novo não "
+                                  "depender desta conversa, vale sugerir /clear ao usuário em uma linha.",
+                                  f"This session's context is at {mil}k tokens. " + ANTES + " If the new request doesn't "
+                                  "depend on this conversation, it's worth suggesting /clear to the user in one line."))
         avisada = faixa
     if avisos:
         print(json.dumps({"systemMessage": " ".join(avisos), "hookSpecificOutput": {

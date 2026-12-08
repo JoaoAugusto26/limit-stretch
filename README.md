@@ -11,7 +11,8 @@ It cuts what burns the limit without improving the answer: bloated context, huge
 trips, and expensive reading done by the expensive model.
 
 > Full measurements and details (in Portuguese): [LEIAME.md](LEIAME.md).
-> The plugin speaks Portuguese: its messages, skills and code comments are in Portuguese.
+> The plugin speaks English and Portuguese: it follows your system language (or `PROMOCAO_IDIOMA`, below). The
+> instructions inside its skills and agents, and its code comments, are in Portuguese.
 > Independent project. Not affiliated with or endorsed by Anthropic.
 
 ## What it does and what it doesn't
@@ -50,7 +51,7 @@ installer set compaction near 392k. Since 2.1.334, Claude Code itself compacts n
 | Context warnings (`UserPromptSubmit` and `PostToolUse`) | Also warns in the middle of a long turn (from the 20th tool call on), once per band, suggesting that independent work go to subagents. Warns once per band (150k tokens, plus 300k and 500k on a 1M compaction window) and, near automatic compaction (80% of the point where Claude Code compacts on its own: about 293k by default), suggests saving the state and running `/clear` instead of waiting for the lossy automatic summary. Also warns about a **cold cache**: coming back to a big conversation after more than an hour rewrites the whole cache at 2× the input price. |
 | Compaction point (`compactacao.py`) | Since version 2.1.334, Claude Code compacts on its own near 400k tokens on 1M models (at about 367k). The plugin works out where your session compacts (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `/autocompact` and `autoCompactWindow`, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, the Claude Code version) for the warnings, the status line and the X-ray. Earlier versions of the installer set `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=40`, which compacted near 392k when the default was near 967k; from 2.1.334 on it delays compaction, so the installer now offers to remove it. |
 | Hand-off (`passar-a-limpo` skill + session hook) | Writes the task state to `.claude/passagem.md` (up to 40 lines); after `/clear`, the new session is told to read it. Replaces the expensive `/compact` with the free `/clear`. In a session that only shares the folder, the note goes to the plugin's data folder (`CLAUDE_PLUGIN_DATA`). |
-| Status line | Model and effort, 5-hour and weekly usage (with reset time), context size next to the auto-compaction point ("contexto 120/367 mil"; the plugin's messages are in Portuguese), and whether the cache is warm. |
+| Status line | Model and effort, 5-hour and weekly usage (with reset time), context size next to the auto-compaction point ("context 120k/367k"), and whether the cache is warm. |
 | `render-mais` skill and `raio_x.py` | A usage X-ray of your own transcripts: cost by token type, full cache rewrites and why, compactions, what each tool weighed while it stayed in context, images, advisor cost, long searches in the main conversation, a simulation of compacting earlier, what the plugin itself did, the messages of yours that cost the most, enabled plugins that went unused, and, with `--comparar`, a side-by-side with the previous period. Ends with recommendations computed from those numbers. |
 
 ## Requirements
@@ -143,6 +144,7 @@ Or ask Claude "why does my limit run out so fast?" and the `render-mais` skill r
 | `PROMOCAO_TESTES_LINHAS` | 150 | Lines kept from test output |
 | `PROMOCAO_SCREENSHOT_ESCALA` | 0.5 | In-app browser screenshot scale (1 turns it off) |
 | `PROMOCAO_CACHE_MIN` | 60 | Minutes after which the cold-cache warning applies |
+| `PROMOCAO_IDIOMA` | system language | Language of the plugin's messages: `en` or `pt` (Portuguese) |
 
 ## Tests
 
@@ -150,8 +152,8 @@ Or ask Claude "why does my limit run out so fast?" and the `render-mais` skill r
 py -3 tests/teste_plugin.py
 ```
 
-More than 180 checks: the manifests, every hook with sample and malformed input (no hook may ever surface an error), every
-hook run through the shell with `py` and with only `python3` (as on macOS and Linux), the status line, the X-ray on real and synthetic transcripts, and the installer on a test `settings.json`.
+More than 200 checks: the manifests, every hook with sample and malformed input (no hook may ever surface an error), every
+hook run through the shell with `py` and with only `python3` (as on macOS and Linux), the status line, the X-ray on real and synthetic transcripts, the installer on a test `settings.json`, and the English and Portuguese texts.
 
 The suite also runs on GitHub Actions, on Linux, macOS, and Windows (plus Python 3.9 on Linux), on every push
 and pull request: [`.github/workflows/testes.yml`](.github/workflows/testes.yml).

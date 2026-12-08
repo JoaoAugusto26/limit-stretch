@@ -3,7 +3,13 @@
 Notable changes to the plugin. Versions follow [Semantic Versioning](https://semver.org/). Claude Code only delivers
 an update when `version` in [`plugin.json`](plugins/promocao-limite/.claude-plugin/plugin.json) changes.
 
-## [Unreleased]
+## [1.2.0] - 2026-12-08
+
+### Added
+- The plugin speaks English: session rules, warnings, the read guard, the status line, the usage X-ray and the
+  installer follow the system language (`LC_ALL`, `LC_MESSAGES`, `LANG`, or the Windows display language) and can be
+  forced with `PROMOCAO_IDIOMA=en` or `pt`. Agent and skill descriptions are bilingual, so they trigger in both
+  languages.
 
 ### Changed
 - Installer: when `settings.json` is tracked by a git repository (for example, `~/.claude` kept in git), it

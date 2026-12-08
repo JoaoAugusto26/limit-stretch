@@ -106,6 +106,8 @@ Use um caminho ou o outro: os dois registram um marketplace chamado `promocao-li
 | `PROMOCAO_LEITURA_MAX_KB` | 120 | O mesmo, em KB |
 | `PROMOCAO_TESTES_LINHAS` | 150 | Linhas guardadas da saída dos testes |
 | `PROMOCAO_SCREENSHOT_ESCALA` | 0.5 | Escala do screenshot do navegador do app (1 desliga) |
+| `PROMOCAO_CACHE_MIN` | 60 | Minutos depois dos quais vale o aviso de cache frio |
+| `PROMOCAO_IDIOMA` | língua do sistema | Língua das mensagens do plugin: `pt` ou `en` (inglês). Sem ela, vale o locale (`LC_ALL`, `LC_MESSAGES`, `LANG`) e, no Windows, a língua da interface |
 
 ## O hábito que mais economiza (o plugin só lembra)
 
@@ -119,7 +121,7 @@ mudança que mais faz o limite render.
 py -3 tests/teste_plugin.py
 ```
 
-São mais de 180 verificações: os manifestos, cada hook com entradas de exemplo (inclusive caminho com acento) e com entradas
+São mais de 200 verificações: os manifestos, cada hook com entradas de exemplo (inclusive caminho com acento) e com entradas
 estranhas (JSON em lista, campo nulo ou de outro tipo, variável de ambiente inválida: nenhum hook pode virar erro na
 tela), cada hook rodando pelo shell com o `py` e só com o `python3` (como no Mac e no Linux), a linha de status (também com campos faltando ou em outro formato), o raio-x nas conversas reais e em
 transcrições falsas (peso dos tokens, cache reescrito, compactações, simulação de compactar, o que o plugin fez, mensagens que mais custaram, plugins parados) e o instalador num

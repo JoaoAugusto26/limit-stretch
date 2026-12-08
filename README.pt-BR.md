@@ -143,6 +143,7 @@ Ou pergunte ao Claude "por que meu limite acaba tão rápido?": a skill `render-
 | `PROMOCAO_TESTES_LINHAS` | 150 | Linhas que ficam da saída dos testes |
 | `PROMOCAO_SCREENSHOT_ESCALA` | 0.5 | Escala do screenshot do navegador do app (1 desliga) |
 | `PROMOCAO_CACHE_MIN` | 60 | Minutos depois dos quais vale o aviso de cache frio |
+| `PROMOCAO_IDIOMA` | língua do sistema | Língua das mensagens do plugin: `pt` ou `en` (inglês) |
 
 ## Testes
 
@@ -150,10 +151,10 @@ Ou pergunte ao Claude "por que meu limite acaba tão rápido?": a skill `render-
 py -3 tests/teste_plugin.py
 ```
 
-São mais de 180 verificações: os manifestos, cada hook com entrada de exemplo e com entrada malformada (nenhum hook pode
+São mais de 200 verificações: os manifestos, cada hook com entrada de exemplo e com entrada malformada (nenhum hook pode
 mostrar erro), cada hook rodando pelo shell com o `py` e só com o `python3` (como no Mac e no Linux), a linha de
-status, o raio-x em transcrições reais e sintéticas, e o instalador num `settings.json` de
-teste.
+status, o raio-x em transcrições reais e sintéticas, o instalador num `settings.json` de
+teste e os textos em português e em inglês.
 
 A bateria também roda no GitHub Actions, num Linux, num Mac e num Windows (e no Python 3.9 no Linux), a cada envio
 e pull request: [`.github/workflows/testes.yml`](.github/workflows/testes.yml).

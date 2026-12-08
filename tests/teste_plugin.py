@@ -21,6 +21,8 @@ RODADA = TMP.name
 # O ponto da compactacao le o settings.json do usuario e variaveis do Claude Code: os testes usam uma pasta vazia e
 # nenhuma dessas variaveis, para o resultado nao depender deste computador.
 os.environ["CLAUDE_CONFIG_DIR"] = str(TMP / "config")
+# As verificacoes conferem trechos do texto em portugues; as de ingles pedem PROMOCAO_IDIOMA=en caso a caso.
+os.environ["PROMOCAO_IDIOMA"] = "pt"
 for _v in ("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"):
     os.environ.pop(_v, None)
 falhas = []
@@ -471,12 +473,12 @@ confere("- Read: 40 mil tokens relidos (" in r.stdout and "| 76 mil tokens |" in
 confere(raio_x.iteracoes({"iterations": 5}) == (None, 1, []) and raio_x.iteracoes({"iterations": [{"type": "message", "input_tokens": "x"}]})
         == (None, 1, []) and raio_x.iteracoes({}) == (None, 1, []), "raio-x: iterações estranhas não derrubam")
 # raio-x: o conselho da permanência depende do tamanho médio de cada resultado
-def raio_de(nome, linhas, *args):
+def raio_de(nome, linhas, *args, env=None):
     base = TMP / nome / "projects"
     (base / "D--t").mkdir(parents=True)
     (base / "D--t" / "s.jsonl").write_text("\n".join(linhas) + "\n", encoding="utf-8")
     return subprocess.run([sys.executable, str(SCRIPTS / "raio_x.py"), "--dias", "3", *args], capture_output=True, text=True,
-                          encoding="utf-8", timeout=120, env=dict(sem_ajuste, PROMOCAO_PROJETOS=str(base))).stdout
+                          encoding="utf-8", timeout=120, env=dict(sem_ajuste, PROMOCAO_PROJETOS=str(base), **(env or {}))).stdout
 miudos = [pedido("k", 0, 0, 20_000)]
 for i in range(50):  # 50 saídas de 200 tokens que ficam até o fim
     miudos += resultado(f"k{i}", "Bash", "z" * 800) + [pedido(f"kp{i}", 1 + i, 25_000, 0)]
@@ -871,5 +873,125 @@ if sh:
             r = subprocess.run(argv, input=dados, capture_output=True, timeout=60, env=so_python3 if modo == "só python3" else limpo)
             res.append((r.returncode, r.stdout, r.stderr))
         confere(res[0][1] and all(x[:2] == res[0][:2] and not x[2] for x in res), f"hook pelo shell, com py e só com python3: {script}")
+
+# Em inglês: a língua vem do PROMOCAO_IDIOMA ou do locale do sistema, e o texto sai inteiro em inglês
+def lingua(**env):
+    limpo = {k: v for k, v in os.environ.items() if k not in ("PROMOCAO_IDIOMA", "LC_ALL", "LC_MESSAGES", "LANG")}
+    r = subprocess.run([sys.executable, "-I", "-S", "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
+                        "from idioma import idioma; print(idioma())", str(SCRIPTS)],
+                       capture_output=True, text=True, timeout=30, env=dict(limpo, **env))
+    return r.stdout.strip()
+confere(lingua(LANG="pt_BR.UTF-8") == "pt" and lingua(LANG="pt_PT") == "pt" and lingua(LANG="en_US.UTF-8") == "en"
+        and lingua(LANG="de_DE.UTF-8") == "en" and lingua(LC_ALL="Portuguese_Brazil.1252") == "pt",
+        "língua pelo locale: português dá pt, qualquer outra dá en")
+confere(lingua(LC_ALL="en_US.UTF-8", LANG="pt_BR.UTF-8") == "en" and lingua(LC_MESSAGES="pt_BR", LANG="en_US") == "pt",
+        "língua: LC_ALL vale mais que LC_MESSAGES, que vale mais que LANG")
+confere(lingua(PROMOCAO_IDIOMA="pt", LANG="en_US") == "pt" and lingua(PROMOCAO_IDIOMA="EN", LANG="pt_BR") == "en"
+        and lingua(PROMOCAO_IDIOMA="xx", LANG="pt_BR") == "pt", "PROMOCAO_IDIOMA manda; valor desconhecido segue o locale")
+confere(lingua(LANG="C") in ("pt", "en") and lingua() in ("pt", "en"), "locale C ou vazio: cai no sistema, sem erro")
+EN = {"PROMOCAO_IDIOMA": "en"}
+sem_pt = lambda t: t and not re.search(r"[ãõçáéíóúâêà]|\bmil\b|\bvocê\b|\bcontexto\b", t)
+c, o = hook("regras.py", {"hook_event_name": "SessionStart", "source": "startup"}, EN)
+ctx = o["hookSpecificOutput"]["additionalContext"]
+en_ctx = {"regras": ctx}  # os textos em inglês que os hooks põem no contexto, para o raio-x reconhecer adiante
+confere(c == 0 and ctx.startswith("The user installed the promocao-limite plugin") and "promocao-limite:explorador" in ctx
+        and sem_pt(ctx), "em inglês: regras da sessão")
+(proj / ".claude" / "passagem.md").write_text("# Handoff\n", encoding="utf-8")
+c, o = hook("regras.py", {"hook_event_name": "SessionStart", "source": "clear", "cwd": str(proj)}, EN)
+ctx = o["hookSpecificOutput"]["additionalContext"]
+en_ctx["passagem"] = ctx
+confere("Work handoff: an earlier session saved its state in" in ctx and " min ago" in ctx, "em inglês: aponta a passagem")
+c, o = hook("guarda_leitura.py", {"session_id": "en-" + RODADA, "tool_name": "Read", "tool_input": {"file_path": str(grande)}}, EN)
+motivo = o["hookSpecificOutput"]["permissionDecisionReason"] if o else ""
+confere(motivo.startswith("Large file (5000 lines") and sem_pt(motivo), "em inglês: guarda de leitura")
+transc.write_text(json.dumps({"type": "assistant", "message": {"usage": {"cache_read_input_tokens": 160_000}}}) + "\n", encoding="utf-8")
+o = hook("aviso_contexto.py", {"session_id": f"en-ctx-{RODADA}", "transcript_path": str(transc)}, EN)[1]
+en_ctx["faixa"] = (o or {}).get("hookSpecificOutput", {}).get("additionalContext", "")
+confere(o and o["systemMessage"].startswith("Context at 160k tokens: every message rereads all of it")
+        and "This session's context is at 160k tokens. Measured before" in o["hookSpecificOutput"]["additionalContext"]
+        and sem_pt(o["systemMessage"] + o["hookSpecificOutput"]["additionalContext"]), "em inglês: aviso da faixa de contexto")
+transc.write_text(json.dumps({"type": "assistant", "message": {"usage": {"cache_read_input_tokens": 300_000}}}) + "\n", encoding="utf-8")
+o = hook("aviso_contexto.py", {"session_id": f"en-ctx-{RODADA}", "transcript_path": str(transc)}, EN)[1]
+en_ctx["perto"] = (o or {}).get("hookSpecificOutput", {}).get("additionalContext", "")
+confere(o and "Claude Code auto-compacts near 367k" in o["systemMessage"] and "passar-a-limpo skill saves the state now" in o["systemMessage"]
+        and "close to automatic compaction (367k)" in o["hookSpecificOutput"]["additionalContext"], "em inglês: aviso de compactação próxima")
+o = parado(200_000, 180, EN, sid="en-frio")
+en_ctx["cache frio"] = (o or {}).get("hookSpecificOutput", {}).get("additionalContext", "")
+confere(o and o["systemMessage"].startswith("It's been 3 h since the last reply: this conversation's cache has expired")
+        and "The conversation cache expired" in o["hookSpecificOutput"]["additionalContext"] and sem_pt(o["systemMessage"]),
+        "em inglês: aviso de cache frio")
+transc.write_text(json.dumps({"type": "assistant", "message": {"usage": {"cache_read_input_tokens": 160_000}}}) + "\n", encoding="utf-8")
+for _ in range(20):
+    o = hook("aviso_contexto.py", {"session_id": f"meio-en-{RODADA}", "transcript_path": str(transc), "hook_event_name": "PostToolUse"}, EN)[1]
+en_ctx["meio"] = (o or {}).get("hookSpecificOutput", {}).get("additionalContext", "")
+confere(o and "in the middle of a long task" in o["systemMessage"] and "20 tool calls in this turn" in o["hookSpecificOutput"]["additionalContext"]
+        and "promocao-limite:etapa subagent" in o["hookSpecificOutput"]["additionalContext"], "em inglês: aviso no meio do turno longo")
+r = subprocess.run([sys.executable, "-I", "-S", str(SCRIPTS / "statusline.py")], input=json.dumps({
+    "model": {"display_name": "Opus 5.5"}, "effort": {"level": "max"},
+    "rate_limits": {"five_hour": {"used_percentage": 42.4, "resets_at": 1900000000}, "seven_day": {"used_percentage": 81}},
+    "context_window": {"used_percentage": 12, "context_window_size": 1000000},
+    "prompt_cache": {"warm": False, "hit_ratio": 0.93}}), capture_output=True, text=True, encoding="utf-8", timeout=30,
+    env=dict(os.environ, **EN))
+linha = re.sub(r"\033\[\d+m", "", r.stdout)
+confere(all(t in linha for t in ("Opus 5.5 · max", "5h 42% resets ", "week 81%", "context 120k/", "cache cold 93%")) and sem_pt(linha),
+        "em inglês: linha de status")
+cfg_en = TMP / "ingles" / "settings.json"
+cfg_en.parent.mkdir()
+cfg_en.write_text("{}", encoding="utf-8")
+ie = lambda *a, entrada="": subprocess.run([sys.executable, str(RAIZ / "instalar.py"), "--settings", str(cfg_en), *a], input=entrada,
+                                           capture_output=True, text=True, encoding="utf-8", timeout=60, env=dict(os.environ, **EN))
+r = ie(entrada="y\n")
+confere(r.returncode == 0 and "[Y/n]" in r.stdout and "Copy of the previous settings" in r.stdout and "Done: the plugin" in r.stdout
+        and "statusLine" in json.loads(cfg_en.read_text(encoding="utf-8")), "em inglês: o instalador pergunta em inglês e aceita y")
+r = ie(entrada="n\n")
+confere("The plugin's status line is already on." in r.stdout and "Already installed. Nothing changed." in r.stdout,
+        "em inglês: instalar de novo não muda nada")
+r1, r2 = ie("--remover"), ie("--remover")
+confere("Removed." in r1.stdout and "The plugin was not installed. Nothing changed." in r2.stdout
+        and json.loads(cfg_en.read_text(encoding="utf-8")) == {}, "em inglês: remover")
+cfg_en.write_text("{quebrado", encoding="utf-8")
+r = ie(entrada="y\n")
+confere(r.returncode != 0 and "is not valid JSON" in r.stderr and "nothing was changed" in r.stderr and "Traceback" not in r.stderr,
+        "em inglês: settings.json quebrado avisa sem traceback")
+if shutil.which("git"):
+    cfg_en.write_text("{}", encoding="utf-8")
+    ge = lambda *a: subprocess.run(["git", "-C", str(cfg_en.parent), *a], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    for passo in (("init", "-q"), ("config", "user.name", "Teste"), ("config", "user.email", "teste@exemplo.com"),
+                  ("add", "settings.json"), ("commit", "-q", "-m", "inicial")):
+        ge(*passo)
+    cfg_en.write_text('{"outra": 1}', encoding="utf-8")
+    r = ie(entrada="n\n")
+    confere(ge("log", "--format=%s").stdout.split("\n")[:2] == ["promocao-limite: turn the plugin on",
+            "settings.json: state before the promocao-limite installer"] and "Commit in git at" in r.stdout,
+            "em inglês: as mensagens de commit do instalador")
+# O raio-x em inglês reconhece os textos que os hooks põem no contexto em inglês (e no meio de conversas em português)
+s = raio_de("base-en", [anexo("hook_additional_context", 0, hookEvent="SessionStart", content=[en_ctx["regras"]]),
+                        anexo("hook_additional_context", 0, hookEvent="SessionStart", content=[en_ctx["passagem"]]),
+                        pedido("e0", 1, 0, 60_000)]
+                       + [anexo("hook_additional_context", 2, content=[en_ctx[k]]) for k in ("faixa", "perto", "cache frio")]
+                       + [anexo("hook_additional_context", 3, hookEvent="PostToolUse", content=[en_ctx["meio"]]),
+                          anexo("hook_additional_context", 3, content=["O contexto desta sessão está em 320 mil tokens."])]
+                       + resultado("en", "Read", "x")[:1] + [json.dumps({"type": "user", "message": {"content": [{
+                           "type": "tool_result", "tool_use_id": "en", "is_error": True, "content": motivo}]}}),
+                           pedido("e1", 9, 60_000, 0)], env=EN)
+# o começo depois do /clear traz as regras e a passagem: são 2 começos com as regras
+confere("- 2 session start(s) with the saving rules" in s and "- 1 notice(s) to read the saved handoff" in s
+        and "- 4 large-context notice(s) (1 close to automatic compaction, 1 in the middle of a long turn)" in s
+        and "- 1 cold-cache notice(s) on return from a break" in s and "- 1 full read(s) of a large file held back" in s,
+        "em inglês: o raio-x reconhece o que os hooks fizeram em inglês e em português")
+r = subprocess.run([sys.executable, str(SCRIPTS / "raio_x.py"), "--dias", "3"], capture_output=True, text=True, encoding="utf-8",
+                   timeout=120, env=dict(os.environ, PROMOCAO_PROJETOS=str(falso2), **EN))
+confere(r.returncode == 0 and "1 sessions, 6 requests" in r.stdout and "Requests per message you sent" in r.stdout
+        and all(t in r.stdout for t in ("1 after a long pause", "1 after the usage limit reset", "1 from a model switch",
+                                         "1 from compaction", "cache writes:", "output:")) and sem_pt(r.stdout),
+        "em inglês: raio-x (pedidos, cache reescrito e por quê, peso de cada tipo de token)")
+r = subprocess.run([sys.executable, str(SCRIPTS / "raio_x.py"), "--dias", "3"], capture_output=True, text=True, encoding="utf-8",
+                   timeout=120, env=dict(os.environ, PROMOCAO_PROJETOS=str(TMP / "vazio"), **EN))
+confere(r.returncode == 0 and "No conversations in the last 3 days." in r.stdout, "em inglês: raio-x sem conversas")
+for md in [PLUGIN / "agents" / "explorador.md", PLUGIN / "agents" / "operario.md", PLUGIN / "agents" / "etapa.md",
+           PLUGIN / "skills" / "render-mais" / "SKILL.md", PLUGIN / "skills" / "passar-a-limpo" / "SKILL.md"]:
+    d = re.search(r"^description: (.+)$", md.read_text(encoding="utf-8"), re.M).group(1)
+    confere(len(d) <= 1024 and re.search(r"\. (Cheap|Worker|Step|Saves|Makes) .* (Use|No MCP|Does not)", d),
+            f"descrição bilíngue (português e depois inglês) em {md.parent.name}/{md.name}")
 print("FALHAS:", falhas or "nenhuma")
 sys.exit(1 if falhas else 0)

@@ -1,6 +1,6 @@
 ---
 name: render-mais
-description: Faz o limite de uso do Claude render mais sem baixar o modelo nem o esforço. Mostra para onde o consumo foi (raio-x das conversas) e o que mudar. Use quando o usuário perguntar por que o limite acaba rápido, pedir para economizar uso ou tokens, pedir um "raio-x do consumo", ou antes de uma tarefa longa.
+description: Faz o limite de uso do Claude render mais sem baixar o modelo nem o esforço. Mostra para onde o consumo foi (raio-x das conversas) e o que mudar. Use quando o usuário perguntar por que o limite acaba rápido, pedir para economizar uso ou tokens, pedir um "raio-x do consumo", ou antes de uma tarefa longa. Makes Claude's usage limit go further without lowering the model or effort, with a usage X-ray of the conversations. Use when the user asks "why does my limit run out so fast", wants to save tokens or usage, asks for a "usage X-ray", or before a long task.
 ---
 
 # Render mais o limite

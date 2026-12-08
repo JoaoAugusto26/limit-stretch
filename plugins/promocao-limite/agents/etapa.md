@@ -1,6 +1,6 @@
 ---
 name: etapa
-description: Etapa (mesmo modelo da conversa) para um item independente de uma tarefa longa, como um item de fila, um passo de plano ou trabalho até um teto de uso. Faz, verifica e devolve só o resumo. Começa com o contexto pequeno, sem as ferramentas MCP; item que precise de MCP (navegador, computer use, outro servidor MCP) vai para o general-purpose.
+description: Etapa (mesmo modelo da conversa) para um item independente de uma tarefa longa, como um item de fila, um passo de plano ou trabalho até um teto de uso. Faz, verifica e devolve só o resumo. Começa com o contexto pequeno, sem as ferramentas MCP; item que precise de MCP (navegador, computer use, outro servidor MCP) vai para o general-purpose. Step (same model as the conversation) for an independent item of a long task (queue item, plan step, work up to a usage cap); does it, verifies it, returns only the summary. No MCP tools; items that need MCP go to general-purpose.
 model: inherit
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
