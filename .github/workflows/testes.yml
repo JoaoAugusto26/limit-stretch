@@ -19,8 +19,9 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python: ['3.x']
         include:
-          # O mínimo dos requisitos: o python3 que vem no macOS costuma ser o 3.9.
-          - os: ubuntu-latest
+          # O mínimo dos requisitos: o python3 que vem no macOS costuma ser o 3.9. O setup-python não tem o 3.9 para o
+          # Ubuntu 26.04 (o ubuntu-latest de dezembro de 2026), só para o 22.04 e o 24.04.
+          - os: ubuntu-24.04
             python: '3.9'
     env:
       PYTHONIOENCODING: utf-8
