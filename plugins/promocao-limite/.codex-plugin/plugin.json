@@ -1,0 +1,31 @@
+{
+  "name": "promocao-limite",
+  "version": "1.3.0",
+  "description": "Makes the Codex usage limit go further without lowering the model or the effort: saving rules at session start, large-context warnings, shorter test output and a handoff skill so /clear can replace automatic compaction.",
+  "author": {
+    "name": "João Augusto",
+    "url": "https://github.com/JoaoAugusto26"
+  },
+  "homepage": "https://github.com/JoaoAugusto26/promocao-limite",
+  "repository": "https://github.com/JoaoAugusto26/promocao-limite",
+  "license": "MIT",
+  "keywords": [
+    "economia",
+    "limite de uso",
+    "tokens",
+    "contexto",
+    "usage limit",
+    "token usage",
+    "context",
+    "cache",
+    "hooks",
+    "subagents"
+  ],
+  "hooks": "./hooks/codex.json",
+  "skills": "./codex/skills/",
+  "interface": {
+    "displayName": "promocao-limite",
+    "shortDescription": "Make the Codex usage limit go further",
+    "category": "Productivity"
+  }
+}

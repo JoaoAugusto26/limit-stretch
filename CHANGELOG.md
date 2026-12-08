@@ -3,6 +3,15 @@
 Notable changes to the plugin. Versions follow [Semantic Versioning](https://semver.org/). Claude Code only delivers
 an update when `version` in [`plugin.json`](plugins/promocao-limite/.claude-plugin/plugin.json) changes.
 
+## [1.3.0] - 2026-12-08
+
+### Added
+- OpenAI Codex CLI support, from the same plugin folder (`.codex-plugin/plugin.json`, `hooks/codex.json`,
+  `scripts/codex.py`, and `.agents/plugins/marketplace.json` at the repository root): session rules written for
+  Codex, the context warning at 40%, 60% and 80% of the model's window (also mid-turn), shorter test output on macOS
+  and Linux, and a Codex version of the passar-a-limpo skill that saves to `.codex/passagem.md`. Claude Code is
+  unchanged.
+
 ## [1.2.0] - 2026-12-08
 
 ### Added

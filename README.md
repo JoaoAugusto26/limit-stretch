@@ -13,7 +13,8 @@ trips, and expensive reading done by the expensive model.
 > Full measurements and details (in Portuguese): [LEIAME.md](LEIAME.md).
 > The plugin speaks English and Portuguese: it follows your system language (or `PROMOCAO_IDIOMA`, below). The
 > instructions inside its skills and agents, and its code comments, are in Portuguese.
-> Independent project. Not affiliated with or endorsed by Anthropic.
+> It also works in the OpenAI Codex CLI, with fewer features: see [Codex](#codex).
+> Independent project. Not affiliated with or endorsed by Anthropic or OpenAI.
 
 ## What it does and what it doesn't
 
@@ -134,6 +135,30 @@ py -3 plugins/promocao-limite/scripts/raio_x.py --dias 7 --comparar
 ```
 
 Or ask Claude "why does my limit run out so fast?" and the `render-mais` skill runs it and summarizes.
+
+## Codex
+
+The same plugin also installs in the OpenAI Codex CLI (tested with Codex 0.160.1 on Windows). There it does less,
+because Codex doesn't offer everything Claude Code does:
+
+- **Session rules** written for Codex: batch independent commands, read large files in chunks, `/clear` for a new
+  subject.
+- **Context warning** at 40%, 60% and 80% of the model's window, also in the middle of a long turn, from the token
+  counts Codex records.
+- **Shorter test output** on macOS and Linux. On Windows, Codex runs commands in PowerShell, so it stays off.
+- **The passar-a-limpo skill**, which saves the handoff to `.codex/passagem.md`; after `/clear`, the new session is
+  pointed to it.
+
+Not in Codex: the status line, the read guard (Codex has no file-reading tool), the browser screenshot hook, the usage
+X-ray and the subagents.
+
+```bash
+codex plugin marketplace add JoaoAugusto26/promocao-limite
+codex plugin add promocao-limite@promocao-limite
+```
+
+Then open `codex`, type `/hooks` and trust the plugin's hooks: Codex doesn't run plugin hooks until you do. It needs
+Python 3.9+ (`py` on Windows, `python3` on macOS and Linux).
 
 ## Settings
 

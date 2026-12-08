@@ -1,0 +1,53 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -S \"${PLUGIN_ROOT}/scripts/codex.py\" regras",
+            "commandWindows": "py -3 -I -S \"${PLUGIN_ROOT}/scripts/codex.py\" regras",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -S \"${PLUGIN_ROOT}/scripts/codex.py\" aviso",
+            "commandWindows": "py -3 -I -S \"${PLUGIN_ROOT}/scripts/codex.py\" aviso",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -S \"${PLUGIN_ROOT}/scripts/codex.py\" aviso",
+            "commandWindows": "py -3 -I -S \"${PLUGIN_ROOT}/scripts/codex.py\" aviso",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -S \"${PLUGIN_ROOT}/scripts/codex.py\" testes",
+            "commandWindows": "py -3 -I -S \"${PLUGIN_ROOT}/scripts/codex.py\" testes",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

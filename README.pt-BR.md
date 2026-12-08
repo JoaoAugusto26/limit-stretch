@@ -11,7 +11,8 @@ corta o que gasta o limite sem melhorar a resposta: contexto inchado, saídas en
 desnecessárias e leitura cara feita pelo modelo caro.
 
 > Medições completas e detalhes: [LEIAME.md](LEIAME.md).
-> Projeto independente. Sem vínculo com a Anthropic nem endosso dela.
+> Também funciona no Codex CLI, da OpenAI, com menos recursos: veja [Codex](#codex).
+> Projeto independente. Sem vínculo com a Anthropic nem com a OpenAI, nem endosso delas.
 
 ## O que ele faz e o que não faz
 
@@ -133,6 +134,31 @@ py -3 plugins/promocao-limite/scripts/raio_x.py --dias 7 --comparar
 ```
 
 Ou pergunte ao Claude "por que meu limite acaba tão rápido?": a skill `render-mais` roda o raio-x e resume.
+
+## Codex
+
+O mesmo plugin também instala no Codex CLI, da OpenAI (testado com o Codex 0.160.1 no Windows). Lá ele faz menos,
+porque o Codex não oferece tudo o que o Claude Code oferece:
+
+- **Regras da sessão** escritas para o Codex: comandos independentes juntos, arquivo grande em trechos, `/clear` para
+  assunto novo.
+- **Aviso de contexto** em 40%, 60% e 80% da janela do modelo, também no meio de um turno longo, pela contagem de
+  tokens que o Codex grava.
+- **Saída de testes encurtada** no Mac e no Linux. No Windows, o Codex roda os comandos no PowerShell, e ela fica
+  desligada.
+- **A skill passar-a-limpo**, que grava a passagem em `.codex/passagem.md`; depois do `/clear`, a sessão nova é
+  avisada dela.
+
+Fica de fora no Codex: a linha de status, a guarda de leitura (o Codex não tem ferramenta de ler arquivo), o hook do
+screenshot do navegador, o raio-x e os subagentes.
+
+```bash
+codex plugin marketplace add JoaoAugusto26/promocao-limite
+codex plugin add promocao-limite@promocao-limite
+```
+
+Depois abra o `codex`, digite `/hooks` e aprove os hooks do plugin: o Codex não roda hooks de plugin sem essa
+aprovação. Precisa do Python 3.9 ou mais novo (`py` no Windows, `python3` no Mac e no Linux).
 
 ## Ajustes
 

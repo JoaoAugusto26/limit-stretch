@@ -993,5 +993,268 @@ for md in [PLUGIN / "agents" / "explorador.md", PLUGIN / "agents" / "operario.md
     d = re.search(r"^description: (.+)$", md.read_text(encoding="utf-8"), re.M).group(1)
     confere(len(d) <= 1024 and re.search(r"\. (Cheap|Worker|Step|Saves|Makes) .* (Use|No MCP|Does not)", d),
             f"descrição bilíngue (português e depois inglês) em {md.parent.name}/{md.name}")
+# Codex: a versão do plugin para o OpenAI Codex CLI (scripts/codex.py, hooks/codex.json, .codex-plugin/plugin.json,
+# codex/skills e o marketplace em .agents/plugins). As entradas imitam as do teste real no Codex 0.160.1 (08/12/2026).
+def codex(sub, entrada, env=None):
+    """Como o hook(), com o subcomando do codex.py: (código, JSON da saída ou None, stderr)."""
+    ambiente = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+    r = subprocess.run([sys.executable, "-I", "-S", str(SCRIPTS / "codex.py"), sub],
+                       input=json.dumps(entrada, ensure_ascii=False).encode("utf-8"),
+                       capture_output=True, env=dict(ambiente, **(env or {})), timeout=30)
+    saida = r.stdout.decode("utf-8").strip()
+    return r.returncode, (json.loads(saida) if saida else None), r.stderr.decode("utf-8", errors="replace").strip()
+
+
+CX = {"session_id": "019b0000-0000-7000-8000-codexteste", "transcript_path": None, "cwd": str(TMP),
+      "hook_event_name": "SessionStart", "model": "gpt-6-luna", "permission_mode": "default"}
+limpo_cx = lambda t: bool(t) and not re.search(r"advisor|Haiku|Sonnet|367|Claude|subagent|promocao-limite:", t)
+ac = lambda o: (o or {}).get("hookSpecificOutput", {}).get("additionalContext", "")
+
+# Codex, regras (SessionStart)
+c, o, err = codex("regras", dict(CX, source="startup"))
+regras_cx = ac(o)
+confere(c == 0 and not err and o["hookSpecificOutput"]["hookEventName"] == "SessionStart"
+        and regras_cx.startswith("O usuário instalou o plugin promocao-limite para o limite de uso do Codex")
+        and all(t in regras_cx for t in ("rg (ou Select-String", "Get-Content", "/clear", "skill passar-a-limpo",
+                                         ".codex/passagem.md", "desconto do cache", "Testes: primeiro"))
+        and limpo_cx(regras_cx), "Codex: regras do Codex no começo da sessão, sem nada do Claude (advisor, Haiku, Sonnet, "
+        "subagentes, 367 mil)")
+c, o, err = codex("regras", dict(CX, source="startup"), EN)
+confere(c == 0 and ac(o).startswith("The user installed the promocao-limite plugin so the Codex usage limit goes further")
+        and "rg (or Select-String" in ac(o) and sem_pt(ac(o)) and limpo_cx(ac(o)), "Codex em inglês: regras")
+projc = TMP / "projeto codex ação"
+(projc / ".claude").mkdir(parents=True)
+(projc / ".codex").mkdir()
+pcx = projc / ".codex" / "passagem.md"
+def regras_em(cwd, source="startup", env=None):
+    return ac(codex("regras", dict(CX, source=source, cwd=cwd), env)[1])
+(projc / ".claude" / "passagem.md").write_text("# Passagem do Claude\n", encoding="utf-8")
+confere(regras_em(str(projc), "clear") == regras_cx, "Codex: sem .codex/passagem.md, só as regras (a passagem do Claude não conta)")
+pcx.write_text("# Passagem\nPróximo passo: x\n", encoding="utf-8")
+ctx = regras_em(str(projc), "clear")
+confere(ctx.startswith(regras_cx) and "Passagem de trabalho" in ctx and str(pcx) in ctx and re.search(r"há \d+ min", ctx),
+        "Codex: depois do /clear, aponta a passagem recente em .codex/passagem.md (caminho com acento)")
+confere(all("Passagem de trabalho" in regras_em(str(projc), s) for s in ("startup", "resume", "fork")),
+        "Codex: a passagem também vale na sessão nova, no resume e no fork")
+confere(regras_em(str(projc), "compact") == regras_cx, "Codex: depois da compactação não aponta (o resumo já tem o estado)")
+ctx = regras_em(str(projc), "clear", EN)
+confere("Work handoff: an earlier session saved its state in" in ctx and str(pcx) in ctx and " min ago" in ctx,
+        "Codex em inglês: aponta a passagem")
+velho = time.time() - 30 * 3600
+os.utime(pcx, (velho, velho))
+confere("há 30 h" in regras_em(str(projc), "clear"), "Codex: passagem de 30 h ainda vale e diz a idade em horas")
+velho = time.time() - 49 * 3600
+os.utime(pcx, (velho, velho))
+confere(regras_em(str(projc), "clear") == regras_cx, "Codex: passagem de 49 h é ignorada")
+confere(regras_em("", "clear") == regras_cx and regras_em(str(TMP / "não existe"), "clear") == regras_cx
+        and ac(codex("regras", {"source": "clear"})[1]) == regras_cx, "Codex: sem cwd ou com cwd que não existe, só as regras")
+
+# Codex, aviso de contexto (UserPromptSubmit): pelo último token_count do rollout, em 40%, 60% e 80% da janela
+roll = TMP / "rollout-2026-12-08T01-02-39-teste.jsonl"
+def rollout(*ctxs, janela=258_400, depois=None):
+    linhas = [{"timestamp": "2026-12-08T04:02:39.000Z", "type": "session_meta", "payload": {"id": "teste", "cwd": str(TMP)}}]
+    for n in ctxs:
+        uso = {"input_tokens": n, "cached_input_tokens": max(0, n - 500), "cache_write_input_tokens": 0,
+               "output_tokens": 38, "reasoning_output_tokens": 0, "total_tokens": n + 38}
+        info = dict({"total_token_usage": uso, "last_token_usage": uso}, **({"model_context_window": janela} if janela else {}))
+        linhas += [{"type": "response_item", "payload": {"type": "message", "role": "assistant",
+                                                         "content": [{"type": "output_text", "text": "ok"}]}},
+                   {"timestamp": "2026-12-08T04:02:46.065Z", "type": "event_msg", "payload": {
+                       "type": "token_count", "info": info, "rate_limits": {"limit_id": "codex", "primary": {"used_percent": 0.0}}}}]
+    linhas += depois or [{"type": "event_msg", "payload": {"type": "task_complete"}}]
+    roll.write_text("\n".join(json.dumps(x, separators=(",", ":")) for x in linhas) + "\n", encoding="utf-8")
+def avisa(n, sid, env=None, **kw):
+    rollout(n, **kw)
+    return codex("aviso", dict(CX, session_id=f"codex-{sid}-{RODADA}", turn_id="t1", transcript_path=str(roll),
+                               hook_event_name="UserPromptSubmit", prompt="oi"), env)[1]
+sm = lambda o: (o or {}).get("systemMessage", "")
+confere(avisa(100_000, "a") is None, "Codex: abaixo de 40% da janela (103 mil de 258 mil), sem aviso")
+o = avisa(110_000, "a")
+confere(o and o["hookSpecificOutput"]["hookEventName"] == "UserPromptSubmit"
+        and sm(o).startswith("Contexto com 110 mil tokens (43% da janela de 258 mil): cada mensagem relê tudo isso")
+        and "Assunto novo? /clear." in sm(o) and "A skill passar-a-limpo grava o estado" in sm(o)
+        and "compactação automática" not in sm(o)
+        and ac(o).startswith("O contexto desta sessão está em 110 mil tokens") and "vale sugerir /clear" in ac(o)
+        and limpo_cx(sm(o) + ac(o)), "Codex: passa de 40%: avisa o usuário e o modelo")
+confere(avisa(150_000, "a") is None, "Codex: mesma faixa, não repete")
+o = avisa(160_000, "a")
+confere(o and "160 mil tokens (62% da janela de 258 mil)" in sm(o) and "compactação automática" not in sm(o),
+        "Codex: passa de 60%: avisa de novo")
+o = avisa(210_000, "a")
+confere(o and "210 mil tokens (81% da janela de 258 mil): perto da compactação automática" in sm(o)
+        and "passar-a-limpo grava o estado agora" in sm(o) and "perto da compactação automática" in ac(o)
+        and "passar a limpo (skill passar-a-limpo)" in ac(o) and limpo_cx(sm(o) + ac(o)),
+        "Codex: passa de 80%: fala da compactação automática e manda passar a limpo agora")
+confere(avisa(215_000, "a") is None, "Codex: faixa de 80% já avisada, não repete")
+confere(avisa(50_000, "a") is None and avisa(110_000, "a") is not None, "Codex: compactou e cresceu de novo, volta a avisar")
+confere("43% da janela de 258 mil" in sm(avisa(110_000, "b", janela=None))
+        and "43% da janela de 258 mil" in sm(avisa(110_000, "b2", janela="lixo")),
+        "Codex: token_count sem a janela (ou com janela estranha) usa a de 258 mil")
+confere("47% da janela de 128 mil" in sm(avisa(60_000, "c", janela=128_000)), "Codex: as faixas seguem a janela do modelo")
+o = avisa(110_000, "d", depois=[{"type": "event_msg", "payload": {"type": "token_count", "info": None, "rate_limits": {}}},
+                                {"type": "response_item", "payload": {"type": "function_call_output", "output": "x" * 400_000}}])
+confere(o and "110 mil" in sm(o), "Codex: pula o token_count sem info e o resultado grande no fim do rollout")
+o = avisa(110_000, "en", EN)
+confere(o and sm(o).startswith("Context at 110k tokens (43% of the 258k window): every message rereads all of it")
+        and "The passar-a-limpo skill saves the state" in sm(o) and ac(o).startswith("This session's context is at 110k tokens")
+        and sem_pt(sm(o) + ac(o)) and limpo_cx(sm(o) + ac(o)), "Codex em inglês: aviso de contexto")
+o = avisa(210_000, "en", EN)
+confere(o and "close to automatic compaction" in sm(o) and "passar-a-limpo skill saves the state now" in sm(o)
+        and sem_pt(sm(o) + ac(o)), "Codex em inglês: aviso de compactação próxima")
+roll.write_text("", encoding="utf-8")
+confere(codex("aviso", dict(CX, session_id="codex-vazio", transcript_path=str(roll), hook_event_name="UserPromptSubmit"))[:2] == (0, None)
+        and codex("aviso", dict(CX, session_id="codex-sem", transcript_path=None, hook_event_name="UserPromptSubmit"))[:2] == (0, None)
+        and codex("aviso", dict(CX, session_id="codex-nao", transcript_path=str(TMP / "nao.jsonl")))[:2] == (0, None),
+        "Codex: sem rollout ou sem token_count, nada")
+roll.write_text('[1, 2]\n{"type":"event_msg","payload":"token_count"}\n{"type":"event_msg","payload":{"type":"token_count",'
+                '"info":{"last_token_usage":{"input_tokens":"x"}}}}\n{"type":"event_msg","payload":{"type":"token_count",'
+                '"info":{"last_token_usage":{"input_tokens":true}}}}\n{"type":"event_msg","payload":{"type":"token_count",'
+                '"info":{"last_token_usage":[1]}}}\n', encoding="utf-8")
+confere(codex("aviso", dict(CX, session_id="codex-estranho", transcript_path=str(roll), hook_event_name="UserPromptSubmit"))
+        == (0, None, ""), "Codex: rollout com linhas estranhas, nada")
+
+# Codex, no meio de um turno longo (PostToolUse): só a partir da 20ª chamada do turno, uma vez por faixa
+def meio_cx(n, sid, turno="t1", env=None, **kw):
+    rollout(n, **kw)
+    entrada = dict(CX, session_id=f"codex-meio-{sid}-{RODADA}", transcript_path=str(roll), hook_event_name="PostToolUse",
+                   tool_name="Bash", tool_input={"command": "ls"}, tool_use_id="call_1", tool_response="ok")
+    if turno:
+        entrada["turn_id"] = turno
+    return codex("aviso", entrada, env)[1]
+confere(all(meio_cx(110_000, "a") is None for _ in range(19)), "Codex no meio do turno: antes da 20ª chamada, não avisa")
+o = meio_cx(110_000, "a")
+confere(o and o["hookSpecificOutput"]["hookEventName"] == "PostToolUse"
+        and sm(o).startswith("Contexto com 110 mil tokens (43% da janela de 258 mil) no meio de uma tarefa longa")
+        and "20 chamadas de ferramenta neste turno" in ac(o) and "divida a tarefa" in ac(o) and "passar-a-limpo" in ac(o)
+        and limpo_cx(sm(o) + ac(o)), "Codex no meio do turno: na 20ª chamada avisa e sugere dividir e passar a limpo")
+confere(meio_cx(120_000, "a") is None, "Codex no meio do turno: mesma faixa, não repete")
+confere(meio_cx(50_000, "a") is None and meio_cx(110_000, "a") is not None, "Codex no meio do turno: compactou, avisa de novo ao crescer")
+o = meio_cx(210_000, "a")
+confere(o and "no meio de uma tarefa longa, perto da compactação automática" in sm(o), "Codex no meio do turno: faixa de 80%")
+confere(all(meio_cx(50_000, "b") is None for _ in range(25)) and all(meio_cx(110_000, "b", "t2") is None for _ in range(19))
+        and meio_cx(110_000, "b", "t2") is not None, "Codex no meio do turno: turn_id novo recomeça a contagem")
+confere(all(meio_cx(110_000, "c") is None for _ in range(19)) and meio_cx(110_000, "c") is not None
+        and avisa(110_000, "meio-c") is not None and meio_cx(160_000, "c") is None,
+        "Codex no meio do turno: não engole o aviso da próxima mensagem, e a mensagem nova zera a contagem")
+confere(all(meio_cx(110_000, "d", None) is None for _ in range(19)) and meio_cx(110_000, "d", None) is not None
+        and avisa(110_000, "meio-d") is not None and meio_cx(160_000, "d", None) is None,
+        "Codex no meio do turno: sem turn_id no PostToolUse, a mensagem do usuário recomeça a contagem")
+grande_fim = [{"type": "response_item", "payload": {"type": "function_call_output", "output": "x" * 400_000}}]
+confere(all(meio_cx(110_000, "e", depois=grande_fim) is None for _ in range(19))
+        and meio_cx(110_000, "e", depois=grande_fim) is not None, "Codex no meio do turno: resultado grande no fim, procura mais para trás")
+for _ in range(20):
+    o = meio_cx(110_000, "en", env=EN)
+confere(o and sm(o).startswith("Context at 110k tokens (43% of the 258k window) in the middle of a long task")
+        and "20 tool calls in this turn" in ac(o) and "split the task" in ac(o) and sem_pt(sm(o) + ac(o)) and limpo_cx(sm(o) + ac(o)),
+        "Codex em inglês: aviso no meio do turno longo")
+
+# Codex, saída de teste (PreToolUse do Bash): a mesma reescrita do encurtar_testes.py, só fora do Windows
+BASH_CX = dict(CX, hook_event_name="PreToolUse", turn_id="t1", tool_name="Bash", tool_use_id="call_1")
+def testes_cx(cmd, windows):  # a função do codex.py direto, para conferir os dois lados em qualquer sistema
+    r = subprocess.run([sys.executable, "-I", "-S", "-c", "import json, sys; sys.path.insert(0, sys.argv[1]); import codex; "
+                        "print(json.dumps(codex.testes(json.loads(sys.argv[2]), windows=sys.argv[3] == '1')))",
+                        str(SCRIPTS), json.dumps(dict(BASH_CX, tool_input={"command": cmd})), "1" if windows else "0"],
+                       capture_output=True, text=True, timeout=30)
+    return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else "erro"
+iguais = []
+for cmd in ("pytest -q", "py -3 -m pytest tests -q", "npm test", "go test ./...", "ls", "pytest | tee log.txt", "git status"):
+    o_claude = hook("encurtar_testes.py", {"tool_name": "Bash", "tool_input": {"command": cmd}})[1]
+    o_cx = testes_cx(cmd, False)
+    iguais.append(o_cx is None if o_claude is None else (
+        o_cx not in (None, "erro") and o_cx["hookSpecificOutput"]["hookEventName"] == "PreToolUse"
+        and o_cx["hookSpecificOutput"]["permissionDecision"] == "allow"
+        and o_cx["hookSpecificOutput"]["updatedInput"] == o_claude["hookSpecificOutput"]["updatedInput"]))
+confere(all(iguais), "Codex fora do Windows: reescreve os mesmos comandos do encurtar_testes.py, do mesmo jeito (com allow)")
+confere(testes_cx("pytest -q", True) is None, "Codex no Windows (PowerShell): não reescreve")
+c, o, err = codex("testes", dict(BASH_CX, tool_input={"command": "pytest -q"}))
+confere(c == 0 and not err and (o is None if os.name == "nt" else (
+    o and o["hookSpecificOutput"]["permissionDecision"] == "allow"
+    and o["hookSpecificOutput"]["updatedInput"]["command"] == "set -o pipefail; ( pytest -q ) 2>&1 | tail -n 150")),
+        "Codex: pytest -q " + ("no Windows não imprime nada" if os.name == "nt" else "ganha o tail com pipefail"))
+confere(codex("testes", dict(BASH_CX, tool_input={"command": "ls"}))[:2] == (0, None), "Codex: ls nunca é reescrito")
+
+# Codex: entrada estranha não pode virar erro de hook na tela do usuário
+def codex_bruto(sub, bruto):
+    r = subprocess.run([sys.executable, "-I", "-S", str(SCRIPTS / "codex.py"), *sub], input=bruto, capture_output=True, timeout=30)
+    saida = r.stdout.decode("utf-8", errors="replace").strip()
+    if r.returncode != 0 or r.stderr.strip():
+        return False
+    if sub == ["regras"]:
+        try:
+            return json.loads(saida)["hookSpecificOutput"]["additionalContext"] == regras_cx
+        except (ValueError, KeyError, TypeError):
+            return False
+    return not saida
+estranhas_cx = estranhas + [b"\xff\xfe\x00", b'{"transcript_path": 5}', b'{"transcript_path": "\\u0000"}',
+                            b'{"hook_event_name": "PostToolUse", "transcript_path": 5, "turn_id": 3}',
+                            b'{"cwd": "\\u0000x", "source": "clear"}', b'{"cwd": "", "source": "resume"}',
+                            b'{"session_id": {"a": 1}, "transcript_path": []}',
+                            b'{"tool_input": {"command": "pytest", "run_in_background": true}}']
+for sub in (["regras"], ["aviso"], ["testes"], ["outro"], []):
+    ruins = [e for e in estranhas_cx if not codex_bruto(sub, e)]
+    confere(not ruins, f"Codex: codex.py {' '.join(sub) or '(sem subcomando)'} aguenta entrada estranha"
+            + (f" (falhou: {ruins[0][:40]!r})" if ruins else ""))
+
+# Codex: manifestos, hooks, skill e marketplace
+cpj = json.loads((PLUGIN / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
+confere(cpj.get("name") == pj["name"] and cpj.get("version") == pj["version"] and cpj.get("description")
+        and all(cpj.get(k) == pj.get(k) for k in ("author", "homepage", "repository", "license", "keywords"))
+        and cpj.get("interface", {}).get("displayName") == "promocao-limite" and cpj["interface"].get("shortDescription")
+        and cpj["interface"].get("category") == "Productivity",
+        "Codex: .codex-plugin/plugin.json com o nome, a versão, o autor e as palavras-chave do plugin.json do Claude Code")
+confere(cpj.get("hooks") == "./hooks/codex.json" and (PLUGIN / cpj["hooks"]).is_file() and cpj.get("skills") == "./codex/skills/"
+        and (PLUGIN / cpj["skills"] / "passar-a-limpo" / "SKILL.md").is_file(),
+        "Codex: o manifesto aponta hooks e skills próprios (o hooks/hooks.json e as skills do Claude Code ficam de fora)")
+hcx = json.loads((PLUGIN / "hooks" / "codex.json").read_text(encoding="utf-8"))
+hooks_cx = [(ev, m.get("matcher"), h) for ev, ms in hcx["hooks"].items() for m in ms for h in m["hooks"]]
+def alvo(cmd):  # (script, subcomando) do comando de um hook do Codex
+    m = re.fullmatch(r'(python3|py -3) -I -S "\$\{PLUGIN_ROOT\}/scripts/(\w+\.py)" (\w+)', cmd or "")
+    return (m.group(2), m.group(3)) if m else ("", "")
+confere(sorted(ev for ev, _, _ in hooks_cx) == ["PostToolUse", "PreToolUse", "SessionStart", "UserPromptSubmit"]
+        and all(h.get("type") == "command" and h.get("command", "").startswith("python3 ")
+                and h.get("commandWindows", "").startswith("py -3 ") and alvo(h["command"]) == alvo(h["commandWindows"])
+                and (SCRIPTS / alvo(h["command"])[0]).is_file() and alvo(h["command"])[0] == "codex.py"
+                and isinstance(h.get("timeout"), int) and 10 <= h["timeout"] <= 30 for _, _, h in hooks_cx),
+        "Codex: hooks/codex.json com command (sh) e commandWindows (PowerShell) em todo hook, apontando para script que existe")
+confere({ev: (mt, alvo(h["command"])[1]) for ev, mt, h in hooks_cx}
+        == {"SessionStart": (None, "regras"), "UserPromptSubmit": (None, "aviso"), "PostToolUse": (None, "aviso"),
+            "PreToolUse": ("Bash", "testes")}, "Codex: cada evento chama o subcomando certo (o PreToolUse só no Bash)")
+confere(not any("codex" in c for c in comandos), "Claude Code: o hooks/hooks.json não chama nada do Codex")
+# Os comandos do hooks/codex.json como o Codex roda (com o ${PLUGIN_ROOT} trocado pelo caminho): no Windows o
+# commandWindows no PowerShell, no Mac e no Linux o command no sh. Saída e código iguais aos da chamada direta.
+PS = shutil.which("powershell") or shutil.which("pwsh")
+if (PS and shutil.which("py")) if os.name == "nt" else (SH and shutil.which("python3")):
+    rollout(110_000)
+    for n, (ev, _, h) in enumerate(hooks_cx):
+        cmd = (h["commandWindows"] if os.name == "nt" else h["command"]).replace("${PLUGIN_ROOT}", str(PLUGIN))
+        sub = alvo(h["command"])[1]
+        entrada = dict(CX, hook_event_name=ev, source="startup", transcript_path=str(roll), turn_id="t1",
+                       tool_name="Bash", tool_input={"command": "pytest -q"})
+        direto = codex(sub, dict(entrada, session_id=f"codex-sh-direto-{n}-{RODADA}"))
+        r = subprocess.run([PS, "-NoProfile", "-Command", cmd] if os.name == "nt" else [SH, "-c", cmd], capture_output=True,
+                           input=json.dumps(dict(entrada, session_id=f"codex-sh-shell-{n}-{RODADA}")).encode("utf-8"),
+                           timeout=60, env={k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")})
+        saida = r.stdout.decode("utf-8", errors="replace").strip()
+        confere(r.returncode == 0 and not r.stderr.strip() and direto[0] == 0 and (json.loads(saida) if saida else None) == direto[1]
+                and (direto[1] is not None or ev in ("PostToolUse", "PreToolUse")),
+                f"Codex: o hook {ev} pelo " + ("PowerShell" if os.name == "nt" else "sh") + " dá o mesmo que a chamada direta")
+skc = (PLUGIN / "codex" / "skills" / "passar-a-limpo" / "SKILL.md").read_text(encoding="utf-8")
+fm = re.match(r"^---\n(.*?)\n---\n", skc, re.S)
+campos = dict(re.findall(r"^([\w-]+): (.*)$", fm.group(1), re.M)) if fm else {}
+confere(set(campos) == {"name", "description"} and campos["name"] == "passar-a-limpo"
+        and len(campos["description"]) <= 1024 and not re.search(r"[<>]", campos["description"])
+        and re.search(r"\. Saves .* Use when", campos["description"]),
+        "Codex: skill passar-a-limpo com frontmatter válido para o Codex (só name e description bilíngue, sem < >, até 1024)")
+confere(".codex/passagem.md" in skc and "/clear" in skc and not re.search(r"Claude|CLAUDE_|\.claude/|subagent|advisor", skc),
+        "Codex: a skill grava em .codex/passagem.md, sem nada do Claude")
+mka = json.loads((RAIZ / ".agents" / "plugins" / "marketplace.json").read_text(encoding="utf-8"))
+ent = (mka.get("plugins") or [{}])[0]
+confere(mka.get("name") == "promocao-limite" and mka.get("interface", {}).get("displayName") == "promocao-limite"
+        and len(mka["plugins"]) == 1 and ent.get("name") == cpj["name"]
+        and ent.get("source") == {"source": "local", "path": "./plugins/promocao-limite"}
+        and (RAIZ / ent["source"]["path"] / ".codex-plugin" / "plugin.json").is_file()
+        and ent.get("policy") == {"installation": "AVAILABLE", "authentication": "ON_INSTALL"} and ent.get("category") == "Productivity",
+        "Codex: marketplace em .agents/plugins com a fonte local do plugin, policy e categoria")
+
 print("FALHAS:", falhas or "nenhuma")
 sys.exit(1 if falhas else 0)
