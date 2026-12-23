@@ -435,10 +435,10 @@ falso5 = TMP / "base5" / "projects"
 def resultado(tid, nome, conteudo):
     return [json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": tid, "name": nome, "input": {}}]}}),
             json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "content": conteudo}]}})]
-linhas5 = [pedido("v0", 0, 0, 60_000)] + resultado("ta", "Read", "x" * 40_000)           # 10 mil tokens, cedo
+linhas5 = [pedido("v0", 0, 0, 60_000)] + resultado("ta", "Read", "x" * 40_000)           # 13 mil tokens (3 caracteres por token), cedo
 linhas5 += [pedido(f"v{i}", i, 70_000, 0) for i in range(1, 21)]                         # fica 20 pedidos
 linhas5 += [fronteira(trigger="auto", preTokens=70_000)] + [pedido(f"w{i}", 30 + i, 50_000, 0) for i in range(5)]
-linhas5 += resultado("tb", "Bash", "y" * 400_000) + [pedido("w5", 40, 150_000, 0)]         # 100 mil, tarde, 1 pedido
+linhas5 += resultado("tb", "Bash", "y" * 400_000) + [pedido("w5", 40, 150_000, 0)]         # 133 mil, tarde, 1 pedido
 linhas5 += [pedido(f"z{i}", 41 + i, 40_000, 0) for i in range(4)]                         # caiu sem a marca: saiu
 (falso5 / "D--v" / "s5.jsonl").write_text("\n".join(linhas5) + "\n", encoding="utf-8")
 sub5 = [pedido("s0", 0, 0, 30_000)]
@@ -448,9 +448,9 @@ for i in range(20):
 r = subprocess.run([sys.executable, str(SCRIPTS / "raio_x.py"), "--dias", "3"], capture_output=True, text=True, encoding="utf-8",
                    timeout=120, env=dict(sem_ajuste, PROMOCAO_PROJETOS=str(falso5)))
 trouxe, pesou = r.stdout.partition("## Ferramentas que mais pesaram")[::2]
-confere(r.returncode == 0 and 0 <= trouxe.find("- Bash: 100 mil") < trouxe.find("- Read: 10 mil") and 0 <= pesou.find("- Read:") < pesou.find("- Bash:"),
+confere(r.returncode == 0 and 0 <= trouxe.find("- Bash: 133 mil") < trouxe.find("- Read: 13 mil") and 0 <= pesou.find("- Read:") < pesou.find("- Bash:"),
         "raio-x: permanência inverte a ordem (resultado pequeno que fica muito pesa mais que um grande no fim)")
-confere("- Read: 200 mil tokens relidos (" in pesou and "- Bash: 100 mil tokens relidos (" in pesou,
+confere("- Read: 267 mil tokens relidos (" in pesou and "- Bash: 133 mil tokens relidos (" in pesou,
         "raio-x: permanência zera na compactação e quando o contexto cai sem a marca")
 confere("(mais 20 nos subagentes)" in r.stdout and "- **Imagens:** 20 (20 de arquivo lido com Read)" in r.stdout
         and "20 imagens nos resultados de ferramenta dos subagentes (20 de arquivo lido com Read)" in r.stdout and "()" not in r.stdout,
@@ -470,7 +470,7 @@ r = subprocess.run([sys.executable, str(SCRIPTS / "raio_x.py"), "--dias", "3"], 
 confere(r.returncode == 0 and "Advisor** (outro modelo chamado no meio da resposta): 1 chamadas em 1 sessão(ões)" in r.stdout
         and "média de 70 mil tokens), no modelo dele (1 no fable-5-2)" in r.stdout and "O advisor custou" in r.stdout,
         "raio-x: conta o advisor, o custo dele (sem cache, no modelo dele) e recomenda chamá-lo com a conversa pequena")
-confere("- Read: 40 mil tokens relidos (" in r.stdout and "| 76 mil tokens |" in r.stdout,
+confere("- Read: 53 mil tokens relidos (" in r.stdout and "| 76 mil tokens |" in r.stdout,
         "raio-x: com o advisor, o principal relê duas vezes, e o tamanho é o da última leitura (não é queda de contexto)")
 confere(raio_x.iteracoes({"iterations": 5}) == (None, 1, []) and raio_x.iteracoes({"iterations": [{"type": "message", "input_tokens": "x"}]})
         == (None, 1, []) and raio_x.iteracoes({}) == (None, 1, []), "raio-x: iterações estranhas não derrubam")
@@ -482,10 +482,10 @@ def raio_de(nome, linhas, *args, env=None):
     return subprocess.run([sys.executable, str(SCRIPTS / "raio_x.py"), "--dias", "3", *args], capture_output=True, text=True,
                           encoding="utf-8", timeout=120, env=dict(sem_ajuste, PROMOCAO_PROJETOS=str(base), **(env or {}))).stdout
 miudos = [pedido("k", 0, 0, 20_000)]
-for i in range(50):  # 50 saídas de 200 tokens que ficam até o fim
+for i in range(50):  # 50 saídas de 266 tokens que ficam até o fim
     miudos += resultado(f"k{i}", "Bash", "z" * 800) + [pedido(f"kp{i}", 1 + i, 25_000, 0)]
 s = raio_de("base7", miudos)
-confere("50 chamadas com média de 200 tokens" in s and "Cada resultado já é pequeno" in s and "Trazer só o trecho" not in s,
+confere("50 chamadas com média de 266 tokens" in s and "Cada resultado já é pequeno" in s and "Trazer só o trecho" not in s,
         "raio-x: resultados pequenos que pesam pela conversa longa: o conselho é compactar ou /clear")
 s = raio_de("base8", [pedido("g0", 0, 0, 60_000)] + resultado("g1", "Read", "x" * 400_000) + [pedido(f"g{i}", i, 130_000, 0) for i in range(2, 7)])
 confere("Trazer só o trecho que importa" in s and "Cada resultado já é pequeno" not in s,
@@ -623,10 +623,10 @@ instalados = {"parado@l": [plugin_falso("parado", skill=">\n  " + "x" * 200 + "\
 linhas20 = [pedido("v0", 0, 0, 60_000), diga("<command-name>/digitado:faz</command-name>"),
             pedido_com("v1", 1, 60_000, ("Skill", {"skill": "usado:s1"}), ("mcp__plugin_mcpusado_srv__vai", {}))]
 s = raio_de("base20", linhas20)
-confere("## Plugins ligados sem uso nos 3 dias" in s and "- parado: uns 123 tokens por pedido (mais as ferramentas do servidor MCP dele)" in s
+confere("## Plugins ligados sem uso nos 3 dias" in s and "- parado: uns 158 tokens por pedido (mais as ferramentas do servidor MCP dele)" in s
         and all(f"- {n}:" not in s for n in ("usado", "comhook", "digitado", "mcpusado", "desligado", "sumiu")),
         "raio-x: plugin parado aparece; usado por skill, comando ou MCP, com hooks, desligado ou sem pasta não")
-confere("Plugins ligados e sem uso nos 3 dias (parado) põem uns 123 tokens em cada pedido" in s and "mais as ferramentas MCP" in s,
+confere("Plugins ligados e sem uso nos 3 dias (parado) põem uns 158 tokens em cada pedido" in s and "mais as ferramentas MCP" in s,
         "raio-x: plugin parado com servidor MCP vira recomendação")
 s = subprocess.run([sys.executable, str(SCRIPTS / "raio_x.py"), "--dias", "3", "--projeto", "D--t"], capture_output=True, text=True,
                    encoding="utf-8", timeout=120, env=dict(sem_ajuste, PROMOCAO_PROJETOS=str(b20 / "projects"))).stdout
@@ -680,6 +680,106 @@ confere("2 sessões, 2 pedidos" in raio12() and "1 sessões, 1 pedidos" in raio1
         "raio-x: --projeto filtra as pastas (sem diferença de maiúscula)")
 confere("1 subagentes em 1 sessão(ões), 1 pedidos" in raio12() and "1 subagentes" not in raio12("--projeto", "beta"),
         "raio-x: subagentes contam só os pedidos do período e seguem o --projeto")
+
+# raio-x: caracteres por token medidos no próprio histórico. De um pedido para o seguinte, o contexto cresce a saída do
+# primeiro (500 em todo pedido daqui) e o que entrou no meio: 6.000 caracteres que somam 3.000 tokens dão 2 por token.
+def conversa(*passos):  # passo: (resultado do Bash ou o tamanho dele, tokens que somou ao contexto, linhas a mais no meio)
+    ctx, linhas = 60_000, [pedido("cv", 0, 0, 60_000)]
+    for i, (res, tokens, *meio) in enumerate(passos):
+        ctx += 500 + tokens
+        linhas += resultado(f"cv{i}", "Bash", "x" * res if isinstance(res, int) else res) + meio + [pedido(f"cvp{i}", 1 + i // 20, ctx, 0)]
+    return linhas
+def com_advisor(mid, minuto, ctx):  # o principal lê a conversa, chama o advisor e lê de novo: o topo do usage soma as duas
+    d = json.loads(pedido(mid, minuto, 2 * ctx, 0))
+    leitura = {"type": "message", "cache_read_input_tokens": ctx}
+    d["message"]["usage"]["iterations"] = [leitura, {"type": "advisor_message", "model": "claude-fable-5-2", "input_tokens": ctx,
+                                                     "output_tokens": 2_000}, leitura]
+    return json.dumps(d)
+def sem_uso(linha):  # a resposta que ainda estava saindo quando a conversa foi copiada: o uso vem zerado
+    d = json.loads(linha)
+    d["message"]["usage"] = dict.fromkeys(d["message"]["usage"], 0)
+    return json.dumps(d)
+def raio_em(projetos):
+    return subprocess.run([sys.executable, str(SCRIPTS / "raio_x.py"), "--dias", "3"], capture_output=True, text=True, encoding="utf-8",
+                          timeout=120, env=dict(sem_ajuste, PROMOCAO_PROJETOS=str(projetos))).stdout
+s = raio_de("base-medida", conversa(*[(6_000, 3_000)] * 25))
+confere("Conta com 2,00 caracteres por token, medidos" in s and "- Bash: 75 mil tokens\n" in s and "- Bash: 975 mil tokens relidos (" in s,
+        "raio-x: mede os caracteres por token pelo crescimento do contexto e conta com eles o peso dos resultados")
+s = raio_de("base-medida-en", conversa(*[(6_000, 3_000)] * 25), env={"PROMOCAO_IDIOMA": "en"})
+confere("Counted at 2.00 characters per token, measured" in s and "- Bash: 75k tokens\n" in s, "em inglês: raio-x diz os caracteres por token que mediu")
+s = raio_de("base-pouca-medida", conversa(*[(6_000, 3_000)] * 10))
+confere("Conta com 3,00 caracteres por token, o padrão" in s and "- Bash: 20 mil tokens\n" in s,
+        "raio-x: com poucos resultados para medir, conta 3 caracteres por token")
+sub_m = TMP / "base-pouca-medida" / "projects" / "D--t" / "s" / "subagents"
+sub_m.mkdir(parents=True)
+(sub_m / "a.jsonl").write_text("\n".join(conversa(*[(6_000, 3_000)] * 10)).replace('"cv', '"sb') + "\n", encoding="utf-8")
+s = raio_em(TMP / "base-pouca-medida" / "projects")
+confere("Conta com 2,00 caracteres por token, medidos" in s and "- Bash: 30 mil tokens\n" in s,
+        "raio-x: os resultados dos subagentes também servem para medir (10 deles e 10 da conversa principal)")
+# Fora da medida: valor absurdo (entrou ou saiu outra coisa), resultado pequeno, mensagem, lembrete ou imagem junto, e os
+# pedidos ao lado de uma resposta sem uso ou com o advisor. A linha hook_success não entra no contexto e não atrapalha.
+no_hook = anexo("hook_success", 1, hookName="PostToolUse:Bash", content="", stdout="")
+suja = [pedido("cvy", 0, 10_000, 0), sem_uso(pedido("cvw", 0, 0, 0)), *resultado("cvz", "Bash", "x" * 30_000)]
+suja += conversa(*[(6_000, 3_000, no_hook)] * 25, (6_000, 90_000), (6_000, 100), (900, 1_800), (6_000, 9_000, diga("e isto?")),
+                 (6_000, 9_000, anexo("critical_system_reminder", 1, content="lembrete")),
+                 ([{"type": "text", "text": "x" * 6_000}, img], 4_500))
+ctx_adv = json.loads(suja[-1])["message"]["usage"]["cache_read_input_tokens"] + 60_500
+suja += [*resultado("cva", "Bash", "x" * 120_000), com_advisor("cvadv", 9, ctx_adv),
+         *resultado("cvb", "Bash", "x" * 1_000_000), pedido("cvfim", 9, ctx_adv + 500_500, 0)]
+s = raio_de("base-medida-suja", suja)
+confere("Conta com 2,00 caracteres por token, medidos" in s, "raio-x: na medida só entra o que cresceu por causa de resultado (sem valor "
+        "absurdo, resultado pequeno, mensagem, lembrete, imagem, resposta sem uso ou advisor)")
+(b20 / "projects" / "D--t" / "medida.jsonl").write_text("\n".join(conversa(*[(6_000, 3_000)] * 25)) + "\n", encoding="utf-8")
+s = raio_em(b20 / "projects")
+confere("- parado: uns 227 tokens por pedido" in s, "raio-x: o texto dos plugins parados também conta com os caracteres por token medidos")
+# raio-x: a conversa retomada ou ramificada vira outro arquivo, com as linhas da anterior copiadas (mesmos ids e mesma
+# hora). O copiado já contou na original; na outra conversa, só segue no contexto.
+def com_uuid(linhas, nome):
+    return [json.dumps(dict(json.loads(l), uuid=f"{nome}{i}")) for i, l in enumerate(linhas)]
+original = com_uuid([anexo("hook_additional_context", 0, hookEvent="SessionStart", content=[regras_pt]), pedido("o0", 0, 0, 60_000),
+                     fronteira(iso(1), trigger="auto", preTokens=400_000), diga("faz isso"), pedido("o1", 1, 0, 50_000),
+                     *resultado("or", "Read", [{"type": "text", "text": "x" * 31_500}, img]), com_advisor("o2", 2, 61_000),
+                     pedido("o3", 3, 62_000, 0)], "a")
+copiadas = original[:-1] + [sem_uso(original[-1])]
+pasta_c = TMP / "base-copia" / "projects" / "D--t"
+(pasta_c / "original" / "subagents").mkdir(parents=True)
+f_orig, f_copia = pasta_c / "original.jsonl", pasta_c / "copia.jsonl"
+novos_c = com_uuid([pedido("o4", 10, 63_000, 0), pedido("o5", 11, 64_000, 0)], "b") + [diga("sem uuid")]  # não é cópia
+for f, linhas, idade in ((f_orig, original + [diga("sem uuid")], 60), (f_copia, copiadas + novos_c, 0),
+                         (pasta_c / "original" / "subagents" / "a.jsonl", copiadas + com_uuid([pedido("o6", 4, 62_500, 0, "claude-haiku-5-5")], "c"), 0)):
+    f.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+    os.utime(f, (time.time() - idade,) * 2)
+s = raio_em(pasta_c.parent)
+confere("2 sessões, 6 pedidos" in s and "(3 mensagens)" in s and "1 subagentes em 1 sessão(ões), 1 pedidos" in s,
+        "raio-x: a resposta e a mensagem copiadas para outra conversa (ou para um subagente) contam uma vez")
+confere("| D--t | original | 4 |" in s and "| D--t | copia | 2 |" in s and "| faz isso | D--t | 3 |" in s and "| faz isso | D--t | 2 |" in s
+        and "uns 50 mil tokens por pedido" in s, "raio-x: o copiado fica na conversa original; a outra só soma os pedidos dela")
+confere(all(t in s for t in ("ferramenta: 1.", "Cache reescrito inteiro** 1 vezes", "1 chamadas em 1 sessão(ões)",
+                             "Automáticas, por tamanho:** 1,", "- 1 começo(s) de sessão com as regras")),
+        "raio-x: imagem, cache reescrito, advisor, compactação e aviso de hook copiados também contam uma vez")
+confere("- Read: 60 mil tokens relidos (" in s and "de 12 mil tokens trazidos" in s,
+        "raio-x: o resultado copiado segue no contexto da segunda conversa, e só os pedidos novos dela o releem")
+so_a, ab, ba = (raio_x.resumo_periodo(fs, None, None) for fs in ([f_orig], [f_orig, f_copia], [f_copia, f_orig]))
+confere(ab["pedidos"] == ba["pedidos"] == so_a["pedidos"] + 2 and ab["mensagens"] == ba["mensagens"] == 3
+        and abs(ab["custo"] - so_a["custo"] - 0.0454) < 1e-9 and all(abs(ab[k] - ba[k]) < 1e-9 for k in ab),  # 0,0454: só o o4 e o o5
+        "raio-x --comparar: a cópia não soma custo, em qualquer ordem de leitura (nem a zerada toma o lugar da completa)")
+# raio-x: a tabela oficial de preços, com os nomes que a busca por trecho pode confundir (versão nova, data no fim)
+tabela = {(8, 40, .20): "fable-5-2", (10, 50, .25): "fable-5-1", (10, 50, 1.00): "fable-5 fable-5-20260801",
+          (4, 20, .20): "opus-5-6 opus-5-5 opus-5-6-20261201", (15, 75, 1.50): "opus-4-1 opus-4 opus-4-1-20250805 opus-4-20250514",
+          (5, 25, .50): "opus-5 opus-5-20261001 opus-4-5 opus-4-5-20251101 opus-4-6 opus-4-7 opus-4-8",
+          (2, 10, .10): "sonnet-5-6 sonnet-5-5", (2, 10, .20): "sonnet-5 sonnet-5-20260901",
+          (3, 15, .30): "sonnet-4 sonnet-4-20250514 sonnet-4-5-20250929 sonnet-4-6", (.10, .50, .01): "haiku-5-5",
+          (1, 5, .10): "haiku-4-5 haiku-4-5-20251001"}
+errados = {m: raio_x.preco("claude-" + m) for p, ms in tabela.items() for m in ms.split() if raio_x.preco("claude-" + m) != p}
+confere(not errados, "raio-x: cada modelo no preço da tabela oficial" + (f" (errados: {errados})" if errados else ""))
+def haiku(cr, cw):  # custo de um pedido do Haiku 5.5 com 1.000 tokens de saída
+    return sum(raio_x.custo({"modelo": "claude-haiku-5-5", "cr": cr, "cw": cw, "w1h": cw, "w5m": 0, "inp": 0, "saida": 1_000}).values())
+confere(abs(haiku(90_000, 10_000) - 0.0034) < 1e-9 and abs(haiku(90_000, 10_001) - 0.0170010) < 1e-9
+        and abs(raio_x.custo_outro("claude-haiku-5-5", 60_000, 50_000, 1_000) - 0.035) < 1e-9,
+        "raio-x: o Haiku 5.5 cobra mais acima de 100 mil tokens de entrada, com o cache lido e o escrito na conta")
+_h = {str(i): {"modelo": "claude-haiku-5-5", "ctx": 150_000} for i in range(40)}
+confere(abs(raio_x.simular(_h, 400_000)[0] - 0.30) < 1e-9 and abs(raio_x.simular_etapas(list(_h.values()))[0] - 0.30) < 1e-9,
+        "raio-x: as simulações também usam o preço do Haiku 5.5 pelo tamanho de cada pedido")
 
 # screenshot_menor.py
 SC = "mcp__Claude_Browser__computer"

@@ -21,14 +21,22 @@ PROJETOS = Path(os.environ["PROMOCAO_PROJETOS"]) if os.environ.get("PROMOCAO_PRO
 
 # Preco da API em US$ por milhao de tokens: (entrada, saida, cache lido). Escrever no cache custa 1,25x a entrada
 # (validade de 5 min) ou 2x (1 h). O plano nao publica a conta do limite; o preco e a melhor aproximacao que ha.
-# Fonte: tabela de modelos e prompt caching da documentacao da API (nov/2026). Os mais longos primeiro (opus-5-5
-# antes de opus-5). O cache lido do Haiku 5.5 nao esta na tabela: uso 0,1x a entrada.
-PRECOS = [("fable-5", (8.0, 40.0, 0.20)), ("opus-5-5", (4.0, 20.0, 0.20)), ("opus-5", (5.0, 25.0, 0.50)),
-          ("opus-4", (5.0, 25.0, 0.50)), ("sonnet-5-5", (2.0, 10.0, 0.10)), ("sonnet", (3.0, 15.0, 0.30)),
-          ("haiku-5-5", (0.10, 0.50, 0.01)), ("haiku", (1.0, 5.0, 0.10))]
+# Fonte: tabela de precos da documentacao da API (platform.claude.com/docs/en/about-claude/pricing), lida em 23/12/2026.
+# A chave e um trecho do nome do modelo (regex), os mais longos primeiro (opus-5-5 antes de opus-5). O segundo preco do
+# Haiku 5.5 e o do pedido com mais de FAIXA tokens de entrada, contando o cache lido e o escrito.
+PRECOS = [("fable-5-2", (8.0, 40.0, 0.20)), ("fable-5-1", (10.0, 50.0, 0.25)), ("fable-5", (10.0, 50.0, 1.00)),
+          ("opus-5-[56]", (4.0, 20.0, 0.20)), ("opus-5", (5.0, 25.0, 0.50)), ("opus-4-[5-8]", (5.0, 25.0, 0.50)),
+          ("opus-4", (15.0, 75.0, 1.50)), ("sonnet-5-[56]", (2.0, 10.0, 0.10)), ("sonnet-5", (2.0, 10.0, 0.20)),
+          ("sonnet", (3.0, 15.0, 0.30)), ("haiku-5-5", (0.10, 0.50, 0.01), (0.50, 2.50, 0.05)), ("haiku", (1.0, 5.0, 0.10))]
+FAIXA = 100_000
 REESCRITA = 40_000   # escrita de cache acima disto num pedido so: o cache foi reescrito inteiro, nao so a parte nova
 RESUMO = 30_000      # o que a compactacao deixa alem do piso (postTokens: mediana de 29 mil em 15, medido em 05/12)
 TETOS = (400_000, 300_000, 200_000)
+# Caracteres por token: analisar() mede nas proprias conversas. Com menos de AMOSTRA medidas (com 20, o erro fica em
+# uns 8%, medido em 23/12), vale o CHARS_TOKEN: os 4 de antes com os 30% a mais que o mesmo texto gasta nos modelos 4.7
+# em diante, pela documentacao.
+CHARS_TOKEN = 3
+AMOSTRA = 20
 PEQUENO = 2_000      # resultado de ferramenta abaixo disto (tokens, em media) ja e curto: encurtar nao compensa
 # O que os hooks do plugin deixam na transcricao: uma linha "attachment" do tipo hook_... com o texto que puseram
 # no contexto (SessionStart e UserPromptSubmit). O trecho sem acento vale tambem no stdout em JSON ASCII. Cada marca
@@ -62,16 +70,17 @@ PLUGIN_MCP = re.compile(r"^mcp__plugin_([^_]+)_")
 COMANDO = re.compile(r"<command-name>/?([\w.-]+):")
 
 
-def preco(modelo):
-    for chave, p in PRECOS:
-        if chave in modelo:
-            return p
-    return PRECOS[1][1]  # modelo desconhecido: conta como Opus 5.5
+def preco(modelo, entrada=0):
+    """Preco do modelo num pedido com esses tokens de entrada (com o cache lido e o escrito)."""
+    for chave, *precos in PRECOS:
+        if re.search(chave + r"(?!\d)", modelo):  # sem digito depois: a data de fable-5-20260801 nao e a versao 5.2
+            return precos[-1] if entrada > FAIXA else precos[0]
+    return preco("opus-5-5")  # modelo desconhecido
 
 
 def custo(p):
     """Custo estimado de um pedido (dicionario de analisar) em US$, separado por tipo."""
-    ent, sai, lido = preco(p["modelo"])
+    ent, sai, lido = preco(p["modelo"], p.get("fim") or p["inp"] + p["cr"] + p["cw"])  # fim: com o advisor, uma leitura so
     resto = max(0, p["cw"] - p["w1h"] - p["w5m"])
     return {"cache lido": p["cr"] * lido / 1e6,
             "cache escrito": (p["w1h"] * 2 + (p["w5m"] + resto) * 1.25) * ent / 1e6,
@@ -82,8 +91,13 @@ def custo(p):
 
 def custo_outro(modelo, inp, cr, saida):
     """Custo de uma iteracao de outro modelo dentro da resposta (o advisor), que o topo do "usage" nao soma."""
-    ent, sai, lido = preco(modelo)
+    ent, sai, lido = preco(modelo, inp + cr)
     return (inp * ent + cr * lido + saida * sai) / 1e6
+
+
+def custo_leitura(modelo, ctx):
+    """Custo de ler do cache um contexto desse tamanho."""
+    return ctx * preco(modelo, ctx)[2] / 1e6
 
 
 def iteracoes(u):
@@ -192,7 +206,7 @@ def descricao(arquivo):
     return (arquivo.parent.name if arquivo.name == "SKILL.md" else arquivo.stem) + " " + (m.group(1) if m else "")
 
 
-def plugins_parados(usos, base=None):
+def plugins_parados(usos, base=None, razao=CHARS_TOKEN):
     """Plugins ligados no settings.json do usuario que nao foram usados no periodo e nao tem hooks (um plugin com
     hooks age sem ser chamado): [(nome, tokens estimados por pedido, tem servidor MCP)]. As skills, os subagentes e os
     comandos dele entram na lista do contexto em todo pedido; o servidor MCP, se tiver, poe as ferramentas tambem."""
@@ -225,25 +239,31 @@ def plugins_parados(usos, base=None):
         if (pasta / "hooks" / "hooks.json").is_file() or manifesto.get("hooks"):
             continue
         partes = [descricao(f) for f in [*pasta.glob("skills/*/SKILL.md"), *pasta.glob("agents/*.md"), *pasta.glob("commands/*.md")]]
-        tokens = sum(len(p) // 4 + 10 for p in partes if p)  # +10: o prefixo do plugin e a marcacao de cada item
+        tokens = sum(int(len(p) / razao) + 10 for p in partes if p)  # +10: o prefixo do plugin e a marcacao de cada item
         mcp = (pasta / ".mcp.json").is_file() or bool(manifesto.get("mcpServers"))
         if tokens or mcp:
             parados.append((nome, tokens, mcp))
     return sorted(parados, key=lambda x: -x[1])
 
 
-def analisar(arquivo, validade_cache=60, desde=None, ate=None):
+def analisar(arquivo, validade_cache=60, desde=None, ate=None, contados=None):
     """Le uma transcricao. Devolve (pedidos, resultados, imagens, extra): pedidos e message.id -> dicionario com
     ctx, saida, modelo, cr, cw, w1h, w5m, inp (na ordem da conversa); extra tem as mensagens do usuario e as
     reescritas do cache, cada uma com (tokens, causa). Com desde (hora com fuso), so conta as linhas a partir dela:
     uma conversa aberta ha meses tem o arquivo alterado hoje, mas os pedidos antigos nao sao do periodo. Linha sem
-    hora fica com a hora da anterior."""
+    hora fica com a hora da anterior.
+    Conversa retomada ou ramificada copia as linhas da anterior para outro arquivo, com os mesmos ids. O que ja esta em
+    contados (os ids dos arquivos lidos antes; os deste entram no fim) nao conta de novo, so segue no contexto."""
+    contados = set() if contados is None else contados
+    ids = set()             # uuid das linhas e tool_use_id dos resultados deste arquivo
     t_linha = None
     pedidos = {}
     nomes = {}              # tool_use_id -> nome da ferramenta
-    resultados = []         # (tokens aprox, ferramenta)
+    resultados = []         # (caracteres, imagens, ferramenta)
     imagens = 0
-    extra = {"mensagens": 0, "reescritas": [], "compactacoes": [], "imagens_por": Counter(), "permanencia": Counter(),
+    extra = {"mensagens": 0, "reescritas": [], "compactacoes": [], "imagens_por": Counter(),
+             "permanencia": [],   # (caracteres, imagens, ferramenta), ja vezes os pedidos em que ficou no contexto
+             "medida": Counter(),  # caracteres de resultados, tokens que eles somaram ao contexto e quantas medidas
              "inteira": True, "plugin": Counter(), "busca": [],
              "por_mensagem": [],  # [resumo da mensagem do usuario, ids dos pedidos ate a proxima], na ordem
              "usos": Counter()}   # plugin -> vezes que algo dele foi usado
@@ -251,16 +271,22 @@ def analisar(arquivo, validade_cache=60, desde=None, ate=None):
     limite_desde = compactou_desde = False
     # Permanencia: cada resultado e relido em todos os pedidos seguintes, ate a compactacao ou o fim da conversa.
     vistos = ultimo_ctx = 0  # pedidos contados ate aqui; contexto do pedido anterior
-    abertos = []             # (tokens, ferramenta, pedidos vistos quando o resultado chegou)
+    abertos = []             # (caracteres, imagens, ferramenta, pedidos vistos quando o resultado chegou)
+    # Medida: do pedido anterior a este, o contexto cresce a saida dele mais o que entrou no meio. Se so entrou resultado
+    # de ferramenta (limpo), a diferenca e quanto os caracteres dele pesam. Menos de 1000 caracteres nao serve: a marcacao
+    # em volta do resultado conta quase tanto quanto ele.
+    anterior, chars_meio, limpo = None, 0, False
     hooks = Counter()        # (marca do plugin, tipo da linha attachment) -> vezes
     ordem, so_le = [], {}    # pedidos (ids) e mensagens do usuario (None) na ordem; id -> cada chamada so le?
 
     def fechar():
-        for tokens, nome, inicio in abertos:
+        for chars, imgs, nome, inicio in abertos:
             if vistos > inicio:
-                extra["permanencia"][nome] += tokens * (vistos - inicio)
+                extra["permanencia"].append((chars * (vistos - inicio), imgs * (vistos - inicio), nome))
         abertos.clear()
     for linha in arquivo.open(encoding="utf-8", errors="replace"):
+        if limpo and '"attachment"' in linha and '"hook_success"' not in linha:  # hook_success nao entra no contexto
+            limpo = False
         if not any(m in linha for m in ('"usage"', '"tool_result"', '"tool_use"', '"user"', "compact_boundary", "rate_limit", '"hook_')):
             continue
         try:
@@ -275,9 +301,11 @@ def analisar(arquivo, validade_cache=60, desde=None, ate=None):
             continue
         if ate and t_linha and t_linha >= ate:  # as linhas vem em ordem: daqui em diante e depois do periodo
             break
+        copiada = d.get("uuid") in contados
+        ids.add(d.get("uuid"))
         if d.get("type") == "attachment":  # o que um hook pos no contexto
             a = d.get("attachment")
-            if isinstance(a, dict) and str(a.get("type")).startswith("hook"):
+            if isinstance(a, dict) and str(a.get("type")).startswith("hook") and not copiada:
                 texto = str(a.get("content")) + str(a.get("stdout"))
                 hooks.update((nome, a.get("type")) for nome, marcas in MARCAS_PLUGIN if any(m in texto for m in marcas))
                 if "PreToolUse:mcp__" in str(a.get("hookName")) and "updatedInput" in texto and '"scale"' in texto:
@@ -287,7 +315,7 @@ def analisar(arquivo, validade_cache=60, desde=None, ate=None):
             compactou_desde = True
             fechar()
             m = d.get("compactMetadata")
-            if isinstance(m, dict):  # "precomputed": resumo feito enquanto o usuario estava fora (idleCompaction)
+            if isinstance(m, dict) and not copiada:  # "precomputed": resumo feito enquanto o usuario estava fora (idleCompaction)
                 try:
                     antes = int(m.get("preTokens") or 0)
                 except (TypeError, ValueError):
@@ -311,7 +339,7 @@ def analisar(arquivo, validade_cache=60, desde=None, ate=None):
                 p["ctx"] = p["inp"] + p["cr"] + p["cw"]
                 fim, leituras, p["outros"] = iteracoes(u)
                 p["fim"] = fim if fim else p["ctx"]  # tamanho do contexto no fim da resposta
-                novo = msg["id"] not in pedidos
+                novo, repetido = msg["id"] not in pedidos, msg["id"] in contados
                 pedidos[msg["id"]] = p
                 if novo:
                     ordem.append(msg["id"])
@@ -320,10 +348,19 @@ def analisar(arquivo, validade_cache=60, desde=None, ate=None):
                 if novo and p["ctx"]:
                     if p["fim"] < ultimo_ctx * 0.6:  # o contexto caiu sem a marca de compactacao: os resultados sairam
                         fechar()
-                    vistos += leituras  # com o advisor no meio, o principal releu tudo duas vezes
+                    if repetido:
+                        extra["inteira"] = False  # a conversa comecou em outro arquivo
+                    else:
+                        vistos += leituras  # com o advisor no meio, o principal releu tudo duas vezes
+                        cresceu = p["ctx"] - anterior["ctx"] - anterior["saida"] if anterior else 0
+                        # Menos de 1/4 de caractere por token (um byte por token) ou mais de 10 nao e texto: entrou ou
+                        # saiu outra coisa.
+                        if limpo and leituras == 1 and chars_meio >= 1000 and chars_meio / 10 <= cresceu <= chars_meio * 4:
+                            extra["medida"].update(chars=chars_meio, tokens=cresceu, n=1)
+                    chars_meio, limpo = 0, True
                     ultimo_ctx = p["fim"]
                     t = hora(d)
-                    if ultimo_t is not None and p["cw"] >= REESCRITA:
+                    if ultimo_t is not None and p["cw"] >= REESCRITA and not repetido:
                         parado = (t - ultimo_t).total_seconds() / 60 if t else 0
                         causa = ("volta do limite de uso" if limite_desde else
                                  "pausa longa" if parado > validade_cache else
@@ -332,6 +369,8 @@ def analisar(arquivo, validade_cache=60, desde=None, ate=None):
                         extra["reescritas"].append((p["cw"], causa, p))
                     ultimo_t, ultimo_modelo = t or ultimo_t, modelo
                     limite_desde = compactou_desde = False
+                # A ultima linha da resposta e a que tem a saida inteira. Com o advisor (duas leituras), nao da para medir.
+                anterior = p if p["ctx"] and leituras == 1 else None
             for c in conteudo if isinstance(conteudo, list) else []:
                 if isinstance(c, dict) and c.get("type") == "tool_use":
                     nomes[c.get("id")] = c.get("name") or "?"
@@ -341,8 +380,10 @@ def analisar(arquivo, validade_cache=60, desde=None, ate=None):
                     if msg.get("id"):
                         so_le.setdefault(msg["id"], []).append(so_leitura(c.get("name"), c.get("input")))
         elif d.get("type") == "user":
+            if '"tool_result"' not in linha:
+                limpo = False
             if eh_mensagem_do_usuario(d, conteudo):
-                extra["mensagens"] += 1
+                extra["mensagens"] += 0 if copiada else 1
                 ordem.append(None)
                 texto = texto_mensagem(conteudo)
                 extra["por_mensagem"].append([resumo_mensagem(texto), []])
@@ -350,15 +391,23 @@ def analisar(arquivo, validade_cache=60, desde=None, ate=None):
             for c in conteudo if isinstance(conteudo, list) else []:
                 if isinstance(c, dict) and c.get("type") == "tool_result":
                     chars, imgs = tamanho_resultado(c.get("content"))
-                    imagens += imgs
                     nome = nomes.get(c.get("tool_use_id"), "?")
+                    abertos.append((chars, imgs, nome, vistos))
+                    chars_meio += chars
+                    limpo = limpo and not imgs
+                    ids.add(c.get("tool_use_id"))
+                    if c.get("tool_use_id") in contados:
+                        continue
+                    imagens += imgs
                     if imgs:
                         extra["imagens_por"][nome] += imgs
                     if nome == "Read" and c.get("is_error") and any(m in str(c.get("content")) for m in SEGURADA):
                         extra["plugin"]["segurada"] += 1
-                    resultados.append((chars // 4 + imgs * 1500, nome))
-                    abertos.append((chars // 4 + imgs * 1500, nome, vistos))
+                    resultados.append((chars, imgs, nome))
     fechar()
+    # Resposta sem uso e a copia de uma que ainda estava saindo: a completa esta na outra conversa.
+    pedidos = {mid: p for mid, p in pedidos.items() if mid not in contados and p["ctx"]}
+    contados.update(ids - {None}, pedidos)
     corrida = []  # pedidos so de leitura seguidos; mensagem do usuario, resposta sem ferramenta ou escrita cortam
     for mid in ordem + [None]:
         if mid is not None and so_le.get(mid) and all(so_le[mid]) and mid in pedidos:
@@ -382,18 +431,18 @@ def simular(pedidos, teto, piso=None):
     if not seq:
         return 0.0, 0.0
     modelo = Counter(p["modelo"] for p in pedidos.values() if p["ctx"]).most_common(1)[0][0]
-    ent, sai, lido = preco(modelo)
     piso = piso or min(seq)
-    real = sum(seq) * lido / 1e6
+    real = sum(custo_leitura(modelo, c) for c in seq)
     s, anterior, sim = seq[0], seq[0], 0.0
     for ctx in seq:
         passo = ctx - anterior
         anterior = ctx
         s = min(s, ctx) if passo < 0 else s + passo  # compactou ou limpou de verdade: a simulacao acompanha
         if s > teto:
-            sim += (s * lido + RESUMO * sai + (piso + RESUMO) * 2 * ent) / 1e6
+            sim += custo_leitura(modelo, s) + RESUMO * preco(modelo, s)[1] / 1e6
             s = piso + RESUMO
-        sim += s * lido / 1e6
+            sim += s * 2 * preco(modelo, s)[0] / 1e6
+        sim += custo_leitura(modelo, s)
     return real, sim
 
 
@@ -404,16 +453,17 @@ def simular_etapas(qs, piso=PISO_ETAPA, item=ITEM_ETAPA):
     qs = [q for q in qs if q["ctx"]]
     if not qs:
         return 0.0, 0.0
-    ent, sai, lido = preco(qs[0]["modelo"])
+    modelo = qs[0]["modelo"]
+    ent, sai, _ = preco(modelo)
     seq = [q.get("fim") or q["ctx"] for q in qs]
-    real, sim, principal = sum(seq) * lido / 1e6, 0.0, seq[0]
+    real, sim, principal = sum(custo_leitura(modelo, c) for c in seq), 0.0, seq[0]
     for j in range(0, len(seq), item):
         base = seq[j]
         for ctx in seq[j:j + item]:
             base = min(base, ctx)  # compactou no meio do bloco: recomeca dali
-            sim += (piso + PASSAGEM_ETAPA + ctx - base) * lido / 1e6
+            sim += custo_leitura(modelo, piso + PASSAGEM_ETAPA + ctx - base)
         principal += PASSAGEM_ETAPA // 2
-        sim += ((piso + PASSAGEM_ETAPA) * 2 * ent + 2 * principal * lido + PASSAGEM_ETAPA // 2 * sai) / 1e6
+        sim += ((piso + PASSAGEM_ETAPA) * 2 * ent + PASSAGEM_ETAPA // 2 * sai) / 1e6 + 2 * custo_leitura(modelo, principal)
     return real, sim
 
 
@@ -509,9 +559,9 @@ def conselho_imagens(imagens_por):
 
 def resumo_periodo(arquivos, desde, ate):
     """Os numeros principais das conversas principais entre desde e ate, para comparar com outro periodo."""
-    r = Counter()
+    r, contados = Counter(), set()
     for f in arquivos:
-        pedidos, _, _, extra = analisar(f, desde=desde, ate=ate)
+        pedidos, _, _, extra = analisar(f, desde=desde, ate=ate, contados=contados)
         r["mensagens"] += extra["mensagens"]
         r["reescrito"] += sum(custo(q)["cache escrito"] for _, _, q in extra["reescritas"])
         for q in pedidos.values():
@@ -544,6 +594,7 @@ def principal():
     desde = datetime.datetime.fromtimestamp(limite, tz=datetime.timezone.utc)  # pedidos antigos de arquivo novo ficam fora
     arquivos = [f for f in PROJETOS.glob("*/*.jsonl") if f.stat().st_mtime >= limite
                 and (not a.projeto or a.projeto.lower() in f.parent.name.lower())]
+    arquivos.sort(key=lambda f: f.stat().st_mtime)  # a conversa original antes da copia: o que e das duas conta na original
     if not arquivos:
         print(tr(f"Nenhuma conversa nos últimos {a.dias} dias.", f"No conversations in the last {a.dias} days."))
         return 0
@@ -552,6 +603,8 @@ def principal():
     gasto, reescritas, causas = Counter(), [], Counter()
     compactacoes = {"por tamanho": [], "ociosa": [], "pedida": []}
     imagens_por, permanencia, chamadas, plugin = Counter(), Counter(), Counter(), Counter()
+    contados, medida = set(), Counter()  # ids ja contados (veja analisar); caracteres por token medidos
+    trazidos, ficaram = [], []  # resultados e o que ficou no contexto, em caracteres e imagens ate ter a medida
     caras, usos = [], Counter()  # (custo, pedidos, mensagem, pasta) de cada mensagem do usuario; plugin -> usos
     etapas = 0.0  # US$ que os turnos longos teriam poupado com cada item no subagente etapa (simulado)
     busca = [0, 0, 0]  # sequencias de pedidos so de leitura nas conversas principais, pedidos, contexto relido
@@ -568,7 +621,7 @@ def principal():
     pisos = []  # (menor contexto, pedidos, a sessao comecou dentro do periodo)
     tempos = []  # (hora, tamanho do contexto) de cada pedido das conversas principais
     for f in arquivos:
-        pedidos, resultados, imgs, extra = analisar(f, desde=desde)
+        pedidos, resultados, imgs, extra = analisar(f, desde=desde, contados=contados)
         if not pedidos:
             continue
         ctxs = [q["ctx"] for q in pedidos.values()]
@@ -587,7 +640,8 @@ def principal():
         for tipo, antes, quando in extra["compactacoes"]:
             compactacoes[tipo].append((antes, quando))
         imagens_por.update(extra["imagens_por"])
-        permanencia.update(extra["permanencia"])
+        ficaram += extra["permanencia"]
+        medida.update(extra["medida"])
         plugin.update(extra["plugin"])
         usos.update(extra["usos"])
         for texto, ids in extra["por_mensagem"]:
@@ -606,10 +660,7 @@ def principal():
         total_pedidos += len(pedidos)
         total_imgs += imgs
         sessoes.append((sum(ctxs), len(pedidos), sum(ctxs) // len(pedidos), maior, f.parent.name, f.stem[:8]))
-        for tokens, nome in resultados:
-            por_ferramenta[nome] += tokens
-            chamadas[nome] += 1
-            maiores.append((tokens, nome, f.parent.name))
+        trazidos += resultados
     # Piso: o menor contexto de uma sessao que comecou no periodo. Numa que comecou antes, o menor contexto do periodo
     # pode ser bem maior que o piso (o comeco ficou de fora): ela usa no maximo a mediana das que comecaram no periodo.
     inteiras = sorted(m for m, _, inteira, _ in pisos if inteira and m)
@@ -627,9 +678,10 @@ def principal():
     for f in PROJETOS.glob("*/*/subagents/*.jsonl"):
         if f.stat().st_mtime < limite or (a.projeto and a.projeto.lower() not in f.parent.parent.parent.name.lower()):
             continue
-        pedidos, _, imgs, extra = analisar(f, validade_cache=5, desde=desde)
+        pedidos, _, imgs, extra = analisar(f, validade_cache=5, desde=desde, contados=contados)
         if not pedidos:
             continue
+        medida.update(extra["medida"])
         sub["imagens"] += imgs
         sub["imagens_por"].update(extra["imagens_por"])
         plugin.update(extra["plugin"])
@@ -642,6 +694,14 @@ def principal():
         for q in pedidos.values():
             sub["modelo"][q["modelo"].replace("claude-", "")] += 1
             sub["gasto"] += sum(custo(q).values())
+    razao = medida["chars"] / medida["tokens"] if medida["n"] >= AMOSTRA else CHARS_TOKEN
+    em_tokens = lambda chars, imgs: int(chars / razao) + imgs * 1500
+    for chars, imgs, nome in trazidos:
+        por_ferramenta[nome] += em_tokens(chars, imgs)
+        chamadas[nome] += 1
+        maiores.append((em_tokens(chars, imgs), nome))
+    for chars, imgs, nome in ficaram:
+        permanencia[nome] += em_tokens(chars, imgs)
     if not total_pedidos:
         print(tr("As conversas do período não têm pedidos com contagem de tokens.",
                  "The conversations in this period have no requests with token counts."))
@@ -827,7 +887,7 @@ def principal():
             pasta = pasta if len(pasta) <= 30 else "…" + pasta[-29:]  # o fim do nome e o que distingue a pasta
             print(f"| {texto} | {pasta} | {n} | {mil(ctx)} | {pct(c, total_gasto)} |")
     # Plugins parados: so sem --projeto, que deixaria de fora o uso nas outras pastas
-    parados = [] if a.projeto else plugins_parados(usos)
+    parados = [] if a.projeto else plugins_parados(usos, razao=razao)
     if parados:
         print(tr(f"\n## Plugins ligados sem uso nos {a.dias} dias\n", f"\n## Plugins enabled but unused in {a.dias} days\n"))
         print(tr("Nenhuma skill, subagente, comando ou ferramenta deles foi usado, e eles não têm hooks. Os nomes e as "
@@ -838,6 +898,10 @@ def principal():
             print(tr(f"- {nome}: uns {tokens} tokens por pedido", f"- {nome}: about {tokens} tokens per request")
                   + (tr(" (mais as ferramentas do servidor MCP dele)", " (plus the tools of its MCP server)") if mcp else ""))
     print(tr("\n## Ferramentas que mais trouxeram texto para o contexto\n", "\n## Tools that brought the most text into the context\n"))
+    num = f"{razao:.2f}"
+    print(tr(f"Conta com {num.replace('.', ',')} caracteres por token, ", f"Counted at {num} characters per token, ")
+          + (tr("medidos nestas conversas.\n", "measured in these conversations.\n") if medida["n"] >= AMOSTRA else
+             tr("o padrão: poucos resultados para medir.\n", "the default: too few results to measure.\n")))
     for nome, tokens in por_ferramenta.most_common(5):
         print(f"- {nome}: {mil(tokens)}")
     if permanencia:
