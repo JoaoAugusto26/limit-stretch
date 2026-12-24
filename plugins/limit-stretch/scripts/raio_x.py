@@ -60,6 +60,7 @@ CORRIDA = 4
 # Resposta que comecou sem a pessoa digitar, pela marca que o Claude Code grava (turnOrigin, ou origin.kind antes dele). As
 # outras marcas que nao sao "human" (host_synthetic, sdk) sao "app". Medido em 24/12: de 394 "mensagens", 56 foram digitadas.
 SOZINHAS = {"task_notification": "tarefa", "task-notification": "tarefa", "peer": "agente", "scheduled": "rotina"}
+MUITOS_SUBAGENTES = 20  # numa sessao so: o relatorio avisa se eles tambem pesaram (medido em 24/12: 381 numa, com 36% do custo)
 TURNO_LONGO = 100  # pedidos numa resposta so: de 30/11 a 07/12, os 6 turnos assim levaram 57% do custo
 # Subagente no comeco (1o pedido, medido em 07/12): explorador (6 ferramentas) 10 mil de mediana em 21; general-purpose
 # (todas as ferramentas) 49 mil em 6. A etapa de verdade comecou com 9,1 mil (07/12, 1 caso): conta 10 mil com folga.
@@ -217,6 +218,15 @@ def descricao(arquivo):
         return ""
     m = re.search(r"^description:[ \t]*(.*(?:\n[ \t]+.*)*)", t[3:fim], re.M)
     return (arquivo.parent.name if arquivo.name == "SKILL.md" else arquivo.stem) + " " + (m.group(1) if m else "")
+
+
+def tipo_subagente(arquivo):
+    """Tipo do subagente ("limit-stretch:etapa", "general-purpose"), do .meta.json ao lado da transcricao, ou "?" sem ele."""
+    try:
+        meta = json.loads(arquivo.with_suffix(".meta.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        meta = None
+    return str(meta.get("agentType") or "?").replace("|", "/") if isinstance(meta, dict) else "?"
 
 
 def plugins_parados(usos, base=None, razao=CHARS_TOKEN):
@@ -511,6 +521,12 @@ def pct(parte, todo):
     return f"{parte * 100 / todo:.0f}%" if todo else "0%"
 
 
+def pct1(parte, todo):
+    """Porcentagem com uma casa: "20,8%" (em ingles: "20.8%")."""
+    t = f"{parte * 100 / todo:.1f}%" if todo else "0%"
+    return tr(t.replace(".", ","), t)
+
+
 def dia_hora(t):
     """Dia e hora de uma compactacao, na hora local: "05/12 14:30" (em ingles: "Dec 05 14:30")."""
     t = t.astimezone()
@@ -702,7 +718,9 @@ def principal():
         sim_real += simular(pedidos, TETOS[0], piso)[0]
     # Subagentes: cada um tem a sua transcricao em <projeto>/<sessao>/subagents/*.jsonl (fora do glob acima)
     sub = {"arquivos": 0, "pedidos": 0, "ctx": 0, "saida": 0, "sessoes": set(), "modelo": Counter(), "gasto": 0.0,
-           "imagens": 0, "imagens_por": Counter()}
+           "imagens": 0, "imagens_por": Counter(),
+           "tipos": {},        # (tipo, modelo) -> quantos subagentes, pedidos, custo, custo do advisor e chamadas a ele
+           "por_sessao": {}}   # sessao -> [subagentes, custo, tipos]
     for f in PROJETOS.glob("*/*/subagents/*.jsonl"):
         if f.stat().st_mtime < limite or (a.projeto and a.projeto.lower() not in f.parent.parent.parent.name.lower()):
             continue
@@ -719,9 +737,19 @@ def principal():
         sub["pedidos"] += len(pedidos)
         sub["ctx"] += sum(q["ctx"] for q in pedidos.values())
         sub["saida"] += sum(q["saida"] for q in pedidos.values())
+        tipo = tipo_subagente(f)
+        dela = sub["por_sessao"].setdefault(f.parent.parent.name, [0, 0.0, Counter()])
+        dela[0] += 1
+        dela[2][tipo] += 1
         for q in pedidos.values():
-            sub["modelo"][q["modelo"].replace("claude-", "")] += 1
-            sub["gasto"] += sum(custo(q).values())
+            c, modelo = custo(q), q["modelo"].replace("claude-", "")
+            sub["modelo"][modelo] += 1
+            sub["gasto"] += sum(c.values())
+            dela[1] += sum(c.values())
+            sub["tipos"].setdefault((tipo, modelo), Counter()).update(
+                pedidos=1, custo=sum(c.values()), advisor=c["advisor"], chamadas=len(q["outros"]))
+        for modelo in {q["modelo"].replace("claude-", "") for q in pedidos.values()}:
+            sub["tipos"][(tipo, modelo)]["n"] += 1
     razao = medida["chars"] / medida["tokens"] if medida["n"] >= AMOSTRA else CHARS_TOKEN
     em_tokens = lambda chars, imgs: int(chars / razao) + imgs * 1500
     for chars, imgs, nome in trazidos:
@@ -901,11 +929,27 @@ def principal():
                      f"- **Estimated cost:** {'less than 0.1' if parte < 0.1 else f'{parte:.1f}'}% of the total."))
         print(tr("- **Pedidos por modelo:** ", "- **Requests by model:** ")
               + ", ".join(f"{m} {n * 100 // com_m}%" for m, n in sub["modelo"].most_common(4)))
+        tudo = sub["gasto"] + total_gasto
+        adv_sub, adv_ch = (sum(x[k] for x in sub["tipos"].values()) for k in ("advisor", "chamadas"))
+        if adv_ch:
+            print(tr(f"- **Advisor nos subagentes:** {adv_ch} chamada(s), {pct1(adv_sub, tudo)} do custo de tudo. O subagente herda o "
+                     "advisor da conversa principal, e cada chamada manda a conversa inteira dele, sem cache.",
+                     f"- **Advisor in subagents:** {adv_ch} call(s), {pct1(adv_sub, tudo)} of the total cost. Subagents inherit the "
+                     "advisor from the main conversation, and each call sends their whole conversation, without cache."))
         if caros * 2 > com_m:
             print(tr("- Mais da metade dos pedidos dos subagentes foi num modelo caro: para buscar e ler, use o "
                      "limit-stretch:explorador (Haiku), e para tarefa mecânica, o operario (Sonnet).",
                      "- More than half of the subagents' requests ran on an expensive model: for searching and reading, "
                      "use limit-stretch:explorador (Haiku), and for mechanical tasks, operario (Sonnet)."))
+        print(tr("\n| Subagente | Modelo | Quantos | Pedidos | Parte do custo de tudo | Só do advisor |",
+                 "\n| Subagent | Model | How many | Requests | Share of the total cost | Advisor alone |"))
+        print("|---|---|---|---|---|---|")
+        ordenados = sorted(sub["tipos"].items(), key=lambda x: -x[1]["custo"])
+        linhas = [(t, m, x) for (t, m), x in ordenados[:10]]
+        if len(ordenados) > 10:
+            linhas.append((tr("outros", "others"), "", sum((x for _, x in ordenados[10:]), Counter())))
+        for t, m, x in linhas:
+            print(f"| {t} | {m} | {x['n']} | {x['pedidos']} | {pct1(x['custo'], tudo)} | {pct1(x['advisor'], tudo)} |")
     print(tr("\n## Sessões que mais gastaram\n", "\n## Sessions that spent the most\n"))
     print(tr("| Pasta | Sessão | Pedidos | Contexto médio | Maior contexto | Total relido |",
              "| Folder | Session | Requests | Average context | Largest context | Total reread |"))
@@ -1054,6 +1098,33 @@ def principal():
                        "its own model, and the cost grows with the size of the conversation. It costs less at the start of "
                        "a task, while the conversation is still small; in a large conversation, run passar-a-limpo and call "
                        "it after /clear."))
+    tudo = sub["gasto"] + total_gasto
+    adv_sub, adv_ch = (sum(x[k] for x in sub["tipos"].values()) for k in ("advisor", "chamadas"))
+    if tudo and adv_sub * 100 / tudo >= 3:
+        recs.append(tr(f"O advisor chamado dentro dos subagentes custou {pct1(adv_sub, tudo)} de tudo, em {adv_ch} chamada(s). O subagente "
+                       "herda o advisor que você ligou, e quem decide se precisa de uma segunda opinião é a conversa principal. Desligue "
+                       "com /advisor off (ou CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 no env do settings.json) antes de uma tarefa que abre muitos.",
+                       f"The advisor called inside subagents cost {pct1(adv_sub, tudo)} of the total, in {adv_ch} call(s). Subagents inherit "
+                       "the advisor you turned on, and the main conversation is the one that decides whether a second opinion is needed. "
+                       "Turn it off with /advisor off (or CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 in the env of settings.json) before a task that "
+                       "opens many."))
+    fora = sum(x["n"] for (t, m), x in sub["tipos"].items() if t.endswith("limit-stretch:explorador") and "haiku" not in m)
+    if fora:
+        todos = sum(x["n"] for (t, _), x in sub["tipos"].items() if t.endswith("limit-stretch:explorador"))
+        recs.append(tr(f"O limit-stretch:explorador rodou fora do Haiku em {fora} de {todos} vezes: o `model` do pedido (ou a variável "
+                       "CLAUDE_CODE_SUBAGENT_MODEL) vale mais que o arquivo dele. Sem o `model`, ele volta ao Haiku.",
+                       f"limit-stretch:explorador ran outside Haiku {fora} out of {todos} times: the `model` in the call (or the "
+                       "CLAUDE_CODE_SUBAGENT_MODEL variable) wins over its own file. Without `model`, it goes back to Haiku."))
+    cheias = sorted(((n, c, sid, ts) for sid, (n, c, ts) in sub["por_sessao"].items() if n >= MUITOS_SUBAGENTES), key=lambda x: -x[1])
+    if cheias and tudo and sum(c for _, c, *_ in cheias) * 100 / tudo >= 5:
+        recs.append(tr(f"{len(cheias)} sessão(ões) abriram {MUITOS_SUBAGENTES} ou mais subagentes: ",
+                       f"{len(cheias)} session(s) opened {MUITOS_SUBAGENTES} or more subagents: ")
+                    + "; ".join(f"{sid[:8]}, " + tr(f"com {n}", f"with {n}") + f" ({', '.join(f'{t} {q}' for t, q in ts.most_common(3))}) "
+                                + tr(f"e {pct(c, tudo)} do custo de tudo", f"and {pct(c, tudo)} of the total cost") for n, c, sid, ts in cheias[:3])
+                    + tr(". Antes de uma tarefa assim, combine um teto de subagentes e um modelo barato para os que só leem ou preenchem "
+                         "um formato (veja a coluna Modelo).",
+                         ". Before a task like that, agree on a cap of subagents and a cheap model for the ones that only read or fill in "
+                         "a format (see the Model column)."))
     if total_gasto and custo_sozinhas["rotina"] * 100 / total_gasto >= 5:
         n, qtos = sozinhas["rotina"], pedidos_sozinhas["rotina"]
         recs.append(tr(f"Rotinas agendadas e ciclos de /loop rodaram {n} vezes sem você digitar e levaram "

@@ -765,6 +765,37 @@ suja += [*resultado("cva", "Bash", "x" * 120_000), com_advisor("cvadv", 9, ctx_a
 s = raio_de("base-medida-suja", suja)
 confere("Conta com 2,00 caracteres por token, medidos" in s, "raio-x: na medida só entra o que cresceu por causa de resultado (sem valor "
         "absurdo, resultado pequeno, mensagem, lembrete, imagem, resposta sem uso ou advisor)")
+# raio-x: quanto cada subagente custou, por tipo (do .meta.json ao lado da transcrição) e modelo, e quanto disso foi o advisor.
+# Custo: conversa principal 0,49; a etapa, 0,93 (0,88 do advisor, que leu 100 mil sem cache); cada explorador, 0,015; o sem tipo,
+# 0,00125. Total: 1,45125.
+def com_subagentes(nome, subagentes, **env):  # subagentes: (tipo ou None, linhas)
+    pasta = TMP / nome / "projects" / "D--t" / "s1234567-89" / "subagents"
+    pasta.mkdir(parents=True)
+    (pasta.parents[1] / "s1234567-89.jsonl").write_text(pedido("n0", 0, 0, 60_000) + "\n", encoding="utf-8")
+    for i, (tipo, linhas) in enumerate(subagentes):
+        (pasta / f"agent-{i}.jsonl").write_text("\n".join(linhas) + "\n", encoding="utf-8")
+        if tipo:
+            (pasta / f"agent-{i}.meta.json").write_text(json.dumps({"agentType": tipo}), encoding="utf-8")
+    return subprocess.run([sys.executable, str(SCRIPTS / "raio_x.py"), "--dias", "3"], capture_output=True, text=True, encoding="utf-8",
+                          timeout=120, env=dict(sem_ajuste, PROMOCAO_PROJETOS=str(pasta.parents[2]), **env)).stdout
+quatro = [("limit-stretch:etapa", [com_advisor("sa", 1, 100_000)])] + [
+    ("limit-stretch:explorador", [pedido(f"sb{i}", 1, 100_000, 0, "claude-sonnet-5-5")]) for i in range(2)] + [
+    (None, [pedido("sd", 1, 100_000, 0, "claude-haiku-5-5")])]
+s = com_subagentes("base-sub", quatro)
+confere("| limit-stretch:etapa | opus-5-5 | 1 | 1 | 64,1% | 60,6% |" in s and "| limit-stretch:explorador | sonnet-5-5 | 2 | 2 | 2,1% | 0,0% |" in s
+        and "| ? | haiku-5-5 | 1 | 1 | 0,1% | 0,0% |" in s and s.index("| limit-stretch:etapa |") < s.index("| limit-stretch:explorador |"),
+        "raio-x: tabela por subagente e modelo, com a parte do custo de tudo e a do advisor")
+confere("Advisor nos subagentes:** 1 chamada(s), 60,6% do custo de tudo" in s and "O advisor chamado dentro dos subagentes custou 60,6%" in s
+        and "/advisor off" in s, "raio-x: o advisor dos subagentes aparece e, se pesa, vira recomendação")
+confere("limit-stretch:explorador rodou fora do Haiku em 2 de 2 vezes" in s and "ou mais subagentes" not in s,
+        "raio-x: diz quando o pedido trocou o modelo do explorador; poucos subagentes não viram aviso")
+s = com_subagentes("base-sub-en", quatro, PROMOCAO_IDIOMA="en")
+confere("| limit-stretch:etapa | opus-5-5 | 1 | 1 | 64.1% | 60.6% |" in s and "Advisor in subagents:** 1 call(s), 60.6% of the total cost" in s
+        and "limit-stretch:explorador ran outside Haiku 2 out of 2 times" in s, "raio-x: o mesmo em inglês")
+muitos = [("pesquisa", [pedido(f"sm{i}", 1, 100_000, 0)]) for i in range(15)] + [("triagem", [pedido(f"st{i}", 1, 100_000, 0)]) for i in range(6)]
+s = com_subagentes("base-sub-muitos", muitos)
+confere("1 sessão(ões) abriram 20 ou mais subagentes: s1234567, com 21 (pesquisa 15, triagem 6) e 56% do custo de tudo" in s
+        and "Advisor nos subagentes" not in s, "raio-x: sessão com muitos subagentes vira aviso, com os tipos e o custo")
 (b20 / "projects" / "D--t" / "medida.jsonl").write_text("\n".join(conversa(*[(6_000, 3_000)] * 25)) + "\n", encoding="utf-8")
 s = raio_em(b20 / "projects")
 confere("- parado: uns 227 tokens por pedido" in s, "raio-x: o texto dos plugins parados também conta com os caracteres por token medidos")
