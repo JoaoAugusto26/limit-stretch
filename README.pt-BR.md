@@ -139,7 +139,7 @@ as regras do plugin já estavam ligadas nas duas semanas.
 
 | Parte | O que faz |
 |---|---|
-| Regras da sessão (hook `SessionStart`) | Umas 300 palavras de preferências de economia: juntar chamadas de ferramenta independentes, ler só o necessário, delegar buscas amplas, não invalidar o cache, sugerir `/clear` quando o assunto muda. Voltam depois de `/clear` e `/compact`. |
+| Regras da sessão (hook `SessionStart`) | Umas 400 palavras de preferências de economia: juntar chamadas de ferramenta independentes, ler só o necessário, delegar buscas amplas, não invalidar o cache, sugerir `/clear` quando o assunto muda. Voltam depois de `/clear` e `/compact`. |
 | Subagente `explorador` (Haiku) | Faz as buscas e leituras pesadas e devolve só um resumo, então a leitura nunca entra no contexto do modelo principal. |
 | Subagente `operario` (Sonnet) | Executa tarefas mecânicas já decididas (renomear em lote, arquivos repetitivos). |
 | Subagente `etapa` (mesmo modelo) | Faz um item independente de uma tarefa longa com o contexto pequeno (no uso do autor, uns 10 mil tokens no começo, contra uns 49 mil do general-purpose) e devolve só um resumo. |

@@ -87,10 +87,16 @@ confere("model: haiku" in (PLUGIN / "agents" / "explorador.md").read_text(encodi
 _etapa = (PLUGIN / "agents" / "etapa.md").read_text(encoding="utf-8")
 confere("model: inherit" in _etapa and re.search(r"^tools: Read, Edit, Write, Bash, Grep, Glob$", _etapa, re.M),
         "etapa: mesmo modelo da conversa e só 6 ferramentas (sem MCP, para começar com o contexto pequeno)")
+_agentes = {n: (PLUGIN / "agents" / f"{n}.md").read_text(encoding="utf-8") for n in ("explorador", "operario", "etapa")}
+confere(all("Não chame o advisor" in t for t in _agentes.values())
+        and all("Não mude um teste para ele passar" in _agentes[n] and "copiadas como saíram" in _agentes[n]
+                and "na primeira linha, com o motivo" in _agentes[n] for n in ("operario", "etapa")),
+        "subagentes: nenhum chama o advisor; operario e etapa não mexem em teste, dizem quando não deu e trazem a saída real")
 
 # regras.py
 c, o = hook("regras.py", {"hook_event_name": "SessionStart", "source": "startup"})
 regras_pt = o["hookSpecificOutput"]["additionalContext"] if o else ""  # o texto de verdade, para o raio-x adiante
+confere("não passe `model`" in regras_pt and "critério de pronto" in regras_pt, "regras: chamar os subagentes sem o model e com o pedido completo")
 confere(c == 0 and "limit-stretch:explorador" in regras_pt and regras_pt.startswith("O usuário instalou o plugin LimitStretch"),
         "SessionStart devolve as regras")
 confere("O advisor manda a conversa inteira, sem cache" in o["hookSpecificOutput"]["additionalContext"],

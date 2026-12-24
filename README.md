@@ -49,7 +49,7 @@ Code default, and the plugin's rules were already on in both weeks.
 
 | Part | What it does |
 |---|---|
-| Session rules (`SessionStart` hook) | About 300 words of saving preferences: batch independent tool calls, read only what's needed, delegate wide searches, don't invalidate the cache, suggest `/clear` when the topic changes. Re-added after `/clear` and `/compact`. |
+| Session rules (`SessionStart` hook) | About 400 words of saving preferences: batch independent tool calls, read only what's needed, delegate wide searches, don't invalidate the cache, suggest `/clear` when the topic changes. Re-added after `/clear` and `/compact`. |
 | `explorador` subagent (Haiku) | Does heavy searching and reading and returns only a summary, so the reading never enters the main model's context. |
 | `operario` subagent (Sonnet) | Runs mechanical, already-decided tasks (batch renames, repetitive files). |
 | `etapa` subagent (same model) | Runs one independent item of a long task with a small context (about 10k tokens at the start, versus about 49k for general-purpose) and returns only a summary. |

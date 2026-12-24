@@ -53,7 +53,7 @@ que pensando.
 
 | Parte | O que faz |
 |---|---|
-| Regras no começo da sessão (hook `SessionStart`) | Umas 300 palavras com as preferências de economia: juntar chamadas independentes, ler só o necessário, delegar leitura ampla, não invalidar o cache, sugerir `/clear` quando o assunto mudar. Volta depois de `/clear` e `/compact`. |
+| Regras no começo da sessão (hook `SessionStart`) | Umas 400 palavras com as preferências de economia: juntar chamadas independentes, ler só o necessário, delegar leitura ampla, não invalidar o cache, sugerir `/clear` quando o assunto mudar. Volta depois de `/clear` e `/compact`. |
 | Subagente `explorador` (Haiku) | Faz a busca e a leitura pesada (muitos arquivos, logs, documentação) e devolve só o resumo. A leitura não passa pelo contexto do Opus. |
 | Subagente `operario` (Sonnet) | Executa tarefa mecânica já decidida (renomear em lote, gerar arquivos repetitivos). |
 | Subagente `etapa` (mesmo modelo) | Faz um item independente de uma tarefa longa com o contexto pequeno (uns 10 mil tokens no começo, contra uns 49 mil do general-purpose) e devolve só o resumo. |

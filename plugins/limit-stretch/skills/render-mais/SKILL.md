@@ -91,7 +91,7 @@ economizam para ele.
    houver CLI (gh, git, aws), ela custa menos que um servidor MCP, porque não põe ferramentas no contexto.
 
 ## 3. O que o plugin já faz sozinho
-- **Começo da sessão:** um hook põe as preferências de economia no contexto (umas 300 palavras).
+- **Começo da sessão:** um hook põe as preferências de economia no contexto (umas 400 palavras).
 - **Arquivo grande:** a leitura inteira (mais de 1.200 linhas ou 120 KB) é segurada uma vez, com a sugestão de
   Grep, offset e limit. Repetir o mesmo Read libera.
 - **Testes:** a bateria (pytest, npm test, mvn test e outras) devolve só as últimas 150 linhas, e o código de saída

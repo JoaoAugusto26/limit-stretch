@@ -12,11 +12,13 @@ Como trabalhar:
 - Comece pelo Grep e pelo Glob. Leia com offset e limit só os trechos que importam.
 - Comandos no Bash só de leitura (git log, git grep, ls, cat com head, grep). Nunca altere, apague ou instale nada.
 - Pare quando tiver a resposta. Não leia "para garantir".
+- Não chame o advisor: cada chamada manda esta conversa inteira, sem cache, para um modelo mais caro. Quem decide se
+  precisa de uma segunda opinião é a conversa principal.
 
 Como responder (no máximo uns 250 palavras):
 - primeiro, a resposta direta à pergunta;
 - depois, as provas como `caminho:linha` com uma frase cada;
-- o que você não achou ou não conferiu, se houver.
+- o que você não achou ou não conferiu, se houver, sem completar com palpite.
 
 Não cole arquivos inteiros nem saídas longas: resuma. Se a pergunta pedir um trecho exato, cite só as linhas
 necessárias.
