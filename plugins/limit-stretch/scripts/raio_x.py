@@ -37,6 +37,7 @@ TETOS = (400_000, 300_000, 200_000)
 # em diante, pela documentacao.
 CHARS_TOKEN = 3
 AMOSTRA = 20
+LINHAS_CLAUDE_MD = 200  # a documentacao (pagina memory) recomenda menos que isso por arquivo
 PEQUENO = 2_000      # resultado de ferramenta abaixo disto (tokens, em media) ja e curto: encurtar nao compensa
 # O que os hooks do plugin deixam na transcricao: uma linha "attachment" do tipo hook_... com o texto que puseram
 # no contexto (SessionStart e UserPromptSubmit). O trecho sem acento vale tambem no stdout em JSON ASCII. Cada marca
@@ -220,6 +221,86 @@ def descricao(arquivo):
     return (arquivo.parent.name if arquivo.name == "SKILL.md" else arquivo.stem) + " " + (m.group(1) if m else "")
 
 
+def servidor_mcp(nome):
+    """Servidor de uma ferramenta "mcp__<servidor>__<ferramenta>", ou "" se ela nao e de MCP."""
+    m = re.match(r"mcp__(.+?)__", nome)
+    return m.group(1) if m else ""
+
+
+def letras(conteudo):
+    """Caracteres de texto de um conteudo da API: um texto ou uma lista de blocos."""
+    if isinstance(conteudo, str):
+        return len(conteudo)
+    return sum(letras(b.get("text") or b.get("content")) for b in conteudo if isinstance(b, dict)) if isinstance(conteudo, list) else 0
+
+
+def comeco(arquivo):
+    """O que entrou no primeiro pedido da conversa, pelas linhas que o Claude Code grava antes dele: "partes", os caracteres
+    por (grupo, item); "linhas", as de cada CLAUDE.md; "nomes", os dos conectores (o servidor deles e um codigo); "razao", os
+    caracteres por token desse pedido. As listas, as instrucoes dos servidores MCP, os CLAUDE.md e o texto dos hooks vem das
+    linhas "attachment". A definicao de cada ferramenta vem da "api-request-shape", que nem toda conversa tem: sem ela,
+    "razao" fica None e as ferramentas ficam no resto."""
+    r = {"partes": Counter(), "linhas": {}, "nomes": {}, "razao": None}
+    partes, blocos, forma, sistema, ctx = r["partes"], {}, None, 0, 0
+    pares = lambda a, nomes, textos: [(str(n), str(t)) for n, t in zip(a.get(nomes) or [], a.get(textos) or [])]
+    for linha in arquivo.open(encoding="utf-8", errors="replace"):
+        if not any(m in linha for m in ('"attachment"', '"api-request-', '"usage"')):
+            continue
+        try:
+            d = json.loads(linha)
+            a = d.get("attachment") or {}
+            tipo = a.get("type") if d.get("type") == "attachment" else d.get("type")
+            if tipo == "assistant":
+                u = d["message"]["usage"]
+                ctx = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+                if ctx:
+                    break
+            elif tipo == "api-request-shape":
+                forma = d["shape"]
+            elif tipo == "api-request-blob":
+                blocos[d.get("hash")] = letras(d["message"].get("content"))
+            elif tipo == "prompt_snapshot":
+                sistema = sum(map(len, a["systemPrompt"]))
+            elif tipo == "skill_listing":  # um item por linha "- nome: descricao"; o do plugin e "- plugin:nome: descricao"
+                t = a["content"]
+                pos = sorted((m.start(), n) for n in map(str, a.get("names") or [])
+                             for m in [re.search(rf"^- {re.escape(n)}\b", t, re.M)] if m) or [(0, "")]
+                for (i, n), (fim, _) in zip(pos, pos[1:] + [(len(t), "")]):
+                    partes[("skills", n.split(":")[0] if ":" in n else "")] += fim - i
+            elif tipo == "agent_listing_delta":
+                for n, t in pares(a, "addedTypes", "addedLines"):
+                    partes[("subagentes", n.split(":")[0])] += len(t)
+            elif tipo == "mcp_instructions_delta":
+                for n, t in pares(a, "addedNames", "addedBlocks"):
+                    n, m = re.sub(r"[^\w-]", "_", n), re.search(r'This connector is named "([^"]+)"', t)
+                    partes[("mcp", n)] += len(t)
+                    if m:
+                        r["nomes"][n] = m.group(1)
+            elif tipo == "deferred_tools_delta":
+                for n, t in pares(a, "addedNames", "addedLines"):
+                    partes[("mcp", servidor_mcp(n)) if servidor_mcp(n) else ("ferramentas", "")] += len(t)
+            elif tipo == "instructions":
+                for f in a["files"]:
+                    partes[("instrucoes", f["path"])] += len(f["content"])
+                    if f.get("type") != "AutoMem":  # a memoria tem limite proprio: so as primeiras 200 linhas entram
+                        r["linhas"][f["path"]] = len(f["content"].splitlines())
+            elif tipo == "hook_additional_context":
+                for t in a["content"] if isinstance(a["content"], list) else [str(a["content"])]:
+                    partes[("hooks", "LimitStretch" if any(m in t for m in MARCAS_PLUGIN[0][1]) else "")] += len(t)
+        except (ValueError, TypeError, KeyError, AttributeError):  # formato que este script nao conhece: fica no resto
+            continue
+    if isinstance(forma, dict) and ctx:
+        total = sistema = letras(forma.get("system"))
+        for f in forma.get("tools") or []:
+            nome, n = str(f.get("name")), sum(len(json.dumps(f.get(k) or "", ensure_ascii=False)) for k in ("name", "description", "input_schema"))
+            partes[("mcp", servidor_mcp(nome)) if servidor_mcp(nome) else ("ferramentas", nome)] += n
+            total += n
+        r["razao"] = (total + sum(blocos.values())) / ctx
+    if sistema:
+        partes[("sistema", "")] = sistema
+    return r
+
+
 def tipo_subagente(arquivo):
     """Tipo do subagente ("limit-stretch:etapa", "general-purpose"), do .meta.json ao lado da transcricao, ou "?" sem ele."""
     try:
@@ -400,6 +481,8 @@ def analisar(arquivo, validade_cache=60, desde=None, ate=None, contados=None):
                     usado = plugin_usado(c.get("name"), c.get("input"))
                     if usado:
                         extra["usos"][usado] += 1
+                    if servidor_mcp(str(c.get("name"))):
+                        extra["usos"]["mcp__" + servidor_mcp(c["name"])] += 1
                     if msg.get("id"):
                         so_le.setdefault(msg["id"], []).append(so_leitura(c.get("name"), c.get("input")))
         elif d.get("type") == "user":
@@ -515,6 +598,11 @@ def mil(n):
     if n >= 1_000_000:
         return tr(f"{n / 1_000_000:.1f} milhões de tokens".replace(".", ","), f"{n / 1_000_000:.1f}M tokens")
     return tr(f"{n / 1000:.0f} mil tokens", f"{n / 1000:.0f}k tokens")
+
+
+def milhar(n):
+    """Tokens em milhares com uma casa, para tabelas: "8,7 mil" (em ingles: "8.7k")."""
+    return tr(f"{n / 1000:.1f} mil".replace(".", ","), f"{n / 1000:.1f}k")
 
 
 def pct(parte, todo):
@@ -652,6 +740,7 @@ def principal():
                 adv["modelo"][modelo.replace("claude-", "")] += 1
     sim_real, sim_teto = 0.0, {t: 0.0 for t in TETOS}
     pisos = []  # (menor contexto, pedidos, a sessao comecou dentro do periodo)
+    comecos = []  # (menor contexto, pedidos, comeco()) das conversas que comecaram no periodo
     tempos = []  # (hora, tamanho do contexto) de cada pedido das conversas principais
     for f in arquivos:
         pedidos, resultados, imgs, extra = analisar(f, desde=desde, contados=contados)
@@ -699,6 +788,8 @@ def principal():
         for n, c in extra["busca"]:
             busca[0], busca[1], busca[2] = busca[0] + 1, busca[1] + n, busca[2] + c
         pisos.append((min([c for c in ctxs if c] or [0]), len(ctxs), extra["inteira"], pedidos))
+        if extra["inteira"] and pisos[-1][0]:
+            comecos.append((*pisos[-1][:2], comeco(f)))
         total_ctx += sum(ctxs)
         total_saida += saida
         total_pedidos += len(pedidos)
@@ -716,6 +807,19 @@ def principal():
         for teto in TETOS:  # a simulacao volta ao piso corrigido (e nao ao menor contexto do periodo)
             sim_teto[teto] += simular(pedidos, teto, piso)[1]
         sim_real += simular(pedidos, TETOS[0], piso)[0]
+    # De onde vem o piso, em tokens vezes pedidos, por (grupo, item): nas conversas que gravaram as ferramentas, se houver.
+    # A soma de cada conversa e o piso dela: o que as partes nao explicam e o resto.
+    com_ferramentas = [x for x in comecos if x[2]["razao"]]
+    abertos, vem_de, nomes_mcp = com_ferramentas or [x for x in comecos if x[2]["partes"]], Counter(), {}
+    for m, n, c in abertos:
+        em_tokens_c = {k: v / (c["razao"] or CHARS_TOKEN) for k, v in c["partes"].items()}
+        encolhe = min(1, m / (sum(em_tokens_c.values()) or 1))  # estimativa acima do piso: diminui todas por igual
+        for k, v in em_tokens_c.items():
+            vem_de[k] += v * encolhe * n
+        vem_de[("resto", "")] += (m - sum(em_tokens_c.values()) * encolhe) * n
+        nomes_mcp.update(c["nomes"])
+    peso_aberto = sum(vem_de.values())
+    por_pedido = lambda v: v * piso_total / peso_aberto / total_pedidos  # a parte dele no piso medio do relatorio
     # Subagentes: cada um tem a sua transcricao em <projeto>/<sessao>/subagents/*.jsonl (fora do glob acima)
     sub = {"arquivos": 0, "pedidos": 0, "ctx": 0, "saida": 0, "sessoes": set(), "modelo": Counter(), "gasto": 0.0,
            "imagens": 0, "imagens_por": Counter(),
@@ -824,6 +928,30 @@ def principal():
                      f"cost. Each call reads the whole conversation without cache (average of "
                      f"{mil(adv['entrada'] // adv['n'])}), on its own model (")
                   + ", ".join(tr(f"{q} no {m}", f"{q} on {m}") for m, q in adv["modelo"].most_common(2)) + ").")
+    if peso_aberto and total_gasto:
+        titulos = {"ferramentas": tr("Ferramentas do Claude Code", "Claude Code tools"),
+                   "mcp": tr("Servidores MCP: ferramentas e instruções", "MCP servers: tools and instructions") if com_ferramentas else
+                   tr("Servidores MCP: só instruções e nomes", "MCP servers: instructions and names only"),
+                   "sistema": tr("Instruções do Claude Code", "Claude Code instructions"),
+                   "skills": tr("Lista de skills", "Skill list"), "subagentes": tr("Lista de subagentes", "Subagent list"),
+                   "hooks": tr("Texto dos hooks", "Hook text"), "instrucoes": tr("CLAUDE.md e memória", "CLAUDE.md and memory"),
+                   "resto": tr("Avisos do Claude Code e a primeira mensagem", "Claude Code notices and the first message") if com_ferramentas
+                   else tr("Ferramentas e o resto (estas conversas não gravaram quais)", "Tools and the rest (these conversations did not record which)")}
+        print(tr("\n## De onde vem o piso fixo\n", "\n## Where the fixed floor comes from\n"))
+        print(tr(f"O que entra em todo pedido, medido pelo número de caracteres em {len(abertos)} conversa(s) que começaram no período.\n",
+                 f"What goes into every request, measured by the number of characters in {len(abertos)} conversation(s) that started in the "
+                 "period.\n"))
+        print(tr("| Origem | Tokens por pedido | Parte do piso | Os que mais pesam |", "| Source | Tokens per request | Share of the floor | Heaviest |"))
+        print("|---|---|---|---|")
+        grupos = Counter()
+        for (g, _), v in vem_de.items():
+            grupos[g] += v
+        for g, v in grupos.most_common():
+            itens = [(nomes_mcp.get(i, i) if g == "mcp" else i.replace(str(Path.home()), "~")
+                      or tr("suas e do Claude Code", "yours and Claude Code's"), x) for (de, i), x in vem_de.most_common()
+                     if de == g and (i or g == "skills") and por_pedido(x) >= 50][:3]
+            print(f"| {titulos[g]} | {milhar(por_pedido(v))} | {pct(v, peso_aberto)} | "
+                  f"{', '.join(f'{i} {milhar(por_pedido(x))}' for i, x in itens)} |")
     ajuste = ajuste_compactacao()
     # Onde compacta hoje, pelas regras do compactacao.py (com o ajuste do settings.json, se o ambiente nao tiver)
     ponto_hoje = compactacao.ponto(env=dict(os.environ, **({"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": str(ajuste)} if ajuste else {})),
@@ -1125,6 +1253,27 @@ def principal():
                          "um formato (veja a coluna Modelo).",
                          ". Before a task like that, agree on a cap of subagents and a cheap model for the ones that only read or fill in "
                          "a format (see the Model column)."))
+    longos = {}  # CLAUDE.md com mais de LINHAS_CLAUDE_MD linhas -> (linhas, tokens)
+    for _, _, c in comecos:
+        for arq, n in c["linhas"].items():
+            if n > LINHAS_CLAUDE_MD:
+                longos[arq] = n, c["partes"][("instrucoes", arq)] / (c["razao"] or CHARS_TOKEN)
+    for arq, (n, tokens) in sorted(longos.items(), key=lambda x: -x[1][1])[:3]:
+        arq = arq.replace(str(Path.home()), "~")
+        recs.append(tr(f"O {arq} tem {n} linhas e entra em todo pedido (uns {milhar(tokens)} tokens). A documentação recomenda menos "
+                       f"de {LINHAS_CLAUDE_MD} por arquivo: passe para uma skill o que só serve a um tipo de tarefa e para "
+                       ".claude/rules, com paths, o que só vale para parte do código. Dividir com @import não diminui.",
+                       f"{arq} has {n} lines and goes into every request (about {milhar(tokens)} tokens). The documentation recommends "
+                       f"fewer than {LINHAS_CLAUDE_MD} per file: move what only serves one kind of task to a skill, and what only applies to "
+                       "part of the code to .claude/rules, with paths. Splitting it with @import does not shrink it."))
+    sem_uso = [] if a.projeto else [(nomes_mcp.get(i, i), por_pedido(v)) for (g, i), v in vem_de.most_common()
+                                    if g == "mcp" and not usos.get("mcp__" + i) and por_pedido(v) >= 300]
+    if sem_uso and total_ctx and sum(v for _, v in sem_uso) * total_pedidos * 100 >= total_ctx:
+        recs.append(tr(f"Servidores MCP sem nenhum uso nos {a.dias} dias põem uns {mil(sum(v for _, v in sem_uso))} em cada pedido: ",
+                       f"MCP servers with no use at all in {a.dias} days put about {mil(sum(v for _, v in sem_uso))} into every request: ")
+                    + ", ".join(f"{i} ({milhar(v)})" for i, v in sem_uso[:5])
+                    + tr(". Desligue os que você não usa em /mcp ou nos conectores do app (os do próprio app podem não ter essa opção).",
+                         ". Turn off the ones you do not use in /mcp or in the app's connectors (the app's own ones may not have that option)."))
     if total_gasto and custo_sozinhas["rotina"] * 100 / total_gasto >= 5:
         n, qtos = sozinhas["rotina"], pedidos_sozinhas["rotina"]
         recs.append(tr(f"Rotinas agendadas e ciclos de /loop rodaram {n} vezes sem você digitar e levaram "

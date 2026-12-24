@@ -802,6 +802,51 @@ muitos = [("pesquisa", [pedido(f"sm{i}", 1, 100_000, 0)]) for i in range(15)] + 
 s = com_subagentes("base-sub-muitos", muitos)
 confere("1 sessão(ões) abriram 20 ou mais subagentes: s1234567, com 21 (pesquisa 15, triagem 6) e 56% do custo de tudo" in s
         and "Advisor nos subagentes" not in s, "raio-x: sessão com muitos subagentes vira aviso, com os tipos e o custo")
+# raio-x: de onde vem o piso fixo. O primeiro pedido tem 100 mil tokens e 400 mil caracteres (4 por token): 40 mil de sistema,
+# 60 mil do Bash, 80 mil da ferramenta do servidor srv e 220 mil de textos, com as listas, as instruções e as regras dentro.
+def linha_api(tipo, **campos):
+    return json.dumps({"type": f"api-request-{tipo}", "timestamp": iso(0), **campos})
+def ferramenta(nome, letras):  # o JSON do nome, da descrição e do esquema vazio soma esse tanto
+    return {"name": nome, "description": "d" * (letras - len(nome) - 6), "input_schema": {}}
+do_comeco = [
+    anexo("skill_listing", 0, names=["minha", "plug:b"], content="- minha: " + "s" * 19_990 + "\n- plug:b: " + "s" * 39_990),
+    anexo("agent_listing_delta", 0, addedTypes=["Explore", "plug:ag"], addedLines=["e" * 4_000, "g" * 8_000]),
+    anexo("mcp_instructions_delta", 0, addedNames=["srv", "abc-1"], addedBlocks=["i" * 8_000, 'This connector is named "Canva".'.ljust(4_000)]),
+    anexo("deferred_tools_delta", 0, addedNames=["WebSearch", "mcp__srv__y"], addedLines=["WebSearch", "mcp__srv__y"]),
+    anexo("instructions", 0, files=[
+        {"path": "D:\\proj\\CLAUDE.md", "type": "Project", "content": "regra\n" * 200 + "x" * 18_800},
+        {"path": "D:\\mem\\MEMORY.md", "type": "AutoMem", "content": "\n" * 300}]),
+    anexo("hook_additional_context", 0, hookEvent="SessionStart", content=[regras_pt]),
+    anexo("prompt_snapshot", 0, systemPrompt=["p" * 40_000]),
+    anexo("skill_listing", 0, content=None), anexo("instructions", 0, files="x"),  # formato desconhecido: fica no resto
+    anexo("mcp_instructions_delta", 0, addedNames=5, addedBlocks=7)]
+gravado = [linha_api("shape", shape={"system": [{"type": "text", "text": "p" * 40_000}],
+                                     "tools": [ferramenta("Bash", 60_000), ferramenta("mcp__srv__x", 80_000)]}),
+           linha_api("blob", hash="h", message={"role": "user", "content": [{"type": "text", "text": "t" * 220_000}]})]
+dois = [pedido("v0", 0, 0, 100_000), pedido("v1", 1, 100_000, 1_000)]
+s = raio_de("base-piso", do_comeco + gravado + dois)
+linhas_piso = ["| Avisos do Claude Code e a primeira mensagem | 28,4 mil | 28% |  |",
+               "| Servidores MCP: ferramentas e instruções | 23,0 mil | 23% | srv 22,0 mil, Canva 1,0 mil |",
+               "| Lista de skills | 15,0 mil | 15% | plug 10,0 mil, suas e do Claude Code 5,0 mil |",
+               "| Ferramentas do Claude Code | 15,0 mil | 15% | Bash 15,0 mil |", "| Instruções do Claude Code | 10,0 mil | 10% |  |",
+               "| CLAUDE.md e memória | 5,1 mil | 5% | D:\\proj\\CLAUDE.md 5,0 mil, D:\\mem\\MEMORY.md 0,1 mil |",
+               "| Lista de subagentes | 3,0 mil | 3% | plug 2,0 mil, Explore 1,0 mil |", "| Texto dos hooks | 0,6 mil | 1% | LimitStretch 0,6 mil |"]
+confere("em 1 conversa(s) que começaram no período" in s and all(x in s for x in linhas_piso) and abs(sum(
+    float(m.replace(",", ".")) for m in re.findall(r"^\| [^|]+ \| ([\d,]+) mil \| \d+% \|", s, re.M)) - 100) < 0.5,
+    "raio-x: abre o piso fixo por origem, e as partes somam o piso")
+confere("O D:\\proj\\CLAUDE.md tem 201 linhas e entra em todo pedido (uns 5,0 mil tokens)" in s and "MEMORY.md tem" not in s,
+        "raio-x: CLAUDE.md com mais de 200 linhas vira recomendação; a memória, que tem limite próprio, não")
+confere("Servidores MCP sem nenhum uso nos 3 dias põem uns 23 mil tokens em cada pedido: srv (22,0 mil), Canva (1,0 mil)" in s,
+        "raio-x: servidor MCP que pesa e não foi usado vira recomendação, com o nome do conector")
+s = raio_de("base-piso-usado", do_comeco + gravado + [dois[0], pedido_com("v1", 1, 101_000, ("mcp__srv__x", {}))])
+confere("srv 22,0 mil" in s and "Servidores MCP sem nenhum uso" not in s, "raio-x: servidor MCP usado não vira recomendação")
+s = raio_de("base-piso-sem-ferramentas", do_comeco + dois)
+confere("| Ferramentas e o resto (estas conversas não gravaram quais) | 51,1 mil | 51% |  |" in s and "| Lista de skills | 20,0 mil | 20% |" in s
+        and "Servidores MCP: só instruções e nomes" in s, "raio-x: sem o registro das ferramentas, elas ficam no resto e a conta fecha")
+s = raio_de("base-piso-en", do_comeco + gravado + dois, env={"PROMOCAO_IDIOMA": "en"})
+confere("| MCP servers: tools and instructions | 23.0k | 23% | srv 22.0k, Canva 1.0k |" in s and "D:\\proj\\CLAUDE.md has 201 lines" in s
+        and "MCP servers with no use at all in 3 days put about 23k tokens into every request" in s, "raio-x: o mesmo em inglês")
+confere("De onde vem o piso" not in raio_de("base-piso-antigo", dois), "raio-x: conversa sem esses registros não ganha a tabela do piso")
 (b20 / "projects" / "D--t" / "medida.jsonl").write_text("\n".join(conversa(*[(6_000, 3_000)] * 25)) + "\n", encoding="utf-8")
 s = raio_em(b20 / "projects")
 confere("- parado: uns 227 tokens por pedido" in s, "raio-x: o texto dos plugins parados também conta com os caracteres por token medidos")
