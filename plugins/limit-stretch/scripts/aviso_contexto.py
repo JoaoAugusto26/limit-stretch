@@ -10,8 +10,8 @@
 # quando o tamanho ja e o de depois.
 # Numa resposta com o advisor, o topo do "usage" soma duas leituras (28/11: 219 mil para um contexto de 112 mil); o
 # tamanho vem da ultima iteracao do modelo principal.
-# Tambem roda no PostToolUse, para o turno longo: de 30/11 a 07/12, 6 turnos com 100 ou mais pedidos (trabalho
-# sozinho ate um teto de uso) levaram 57% do custo, e o aviso da mensagem do usuario so falou 1 vez dentro deles. No
+# Tambem roda no PostToolUse, para o turno longo: de 1 a 7/12, 6 turnos com 100 ou mais pedidos (trabalho
+# sozinho ate um teto de uso) levaram 49% do custo, e o aviso da mensagem do usuario so falou 1 vez dentro deles. No
 # meio do turno, a partir da LONGA-esima chamada de ferramenta, avisa uma vez por faixa (com estado proprio, para nao
 # engolir o aviso da proxima mensagem) e sugere mandar o que for independente para subagentes.
 import datetime

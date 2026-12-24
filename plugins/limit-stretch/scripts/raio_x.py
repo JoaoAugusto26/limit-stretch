@@ -62,7 +62,7 @@ CORRIDA = 4
 # outras marcas que nao sao "human" (host_synthetic, sdk) sao "app". Medido em 24/12: de 394 "mensagens", 56 foram digitadas.
 SOZINHAS = {"task_notification": "tarefa", "task-notification": "tarefa", "peer": "agente", "scheduled": "rotina"}
 MUITOS_SUBAGENTES = 20  # numa sessao so: o relatorio avisa se eles tambem pesaram (medido em 24/12: 381 numa, com 36% do custo)
-TURNO_LONGO = 100  # pedidos numa resposta so: de 30/11 a 07/12, os 6 turnos assim levaram 57% do custo
+TURNO_LONGO = 100  # pedidos numa resposta so: de 1 a 7/12, os 6 turnos assim levaram 49% do custo
 # Subagente no comeco (1o pedido, medido em 07/12): explorador (6 ferramentas) 10 mil de mediana em 21; general-purpose
 # (todas as ferramentas) 49 mil em 6. A etapa de verdade comecou com 9,1 mil (07/12, 1 caso): conta 10 mil com folga.
 PISO_ETAPA = 10_000
@@ -820,6 +820,8 @@ def principal():
         nomes_mcp.update(c["nomes"])
     peso_aberto = sum(vem_de.values())
     por_pedido = lambda v: v * piso_total / peso_aberto / total_pedidos  # a parte dele no piso medio do relatorio
+    # O servidor de um conector e um codigo: sem o nome gravado, vai so o comeco dele
+    nome_mcp = lambda i: nomes_mcp.get(i) or (tr("conector ", "connector ") + i[:8] if re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", i) else i)
     # Subagentes: cada um tem a sua transcricao em <projeto>/<sessao>/subagents/*.jsonl (fora do glob acima)
     sub = {"arquivos": 0, "pedidos": 0, "ctx": 0, "saida": 0, "sessoes": set(), "modelo": Counter(), "gasto": 0.0,
            "imagens": 0, "imagens_por": Counter(),
@@ -947,7 +949,7 @@ def principal():
         for (g, _), v in vem_de.items():
             grupos[g] += v
         for g, v in grupos.most_common():
-            itens = [(nomes_mcp.get(i, i) if g == "mcp" else i.replace(str(Path.home()), "~")
+            itens = [(nome_mcp(i) if g == "mcp" else i.replace(str(Path.home()), "~")
                       or tr("suas e do Claude Code", "yours and Claude Code's"), x) for (de, i), x in vem_de.most_common()
                      if de == g and (i or g == "skills") and por_pedido(x) >= 50][:3]
             print(f"| {titulos[g]} | {milhar(por_pedido(v))} | {pct(v, peso_aberto)} | "
@@ -1240,9 +1242,9 @@ def principal():
     if fora:
         todos = sum(x["n"] for (t, _), x in sub["tipos"].items() if t.endswith("limit-stretch:explorador"))
         recs.append(tr(f"O limit-stretch:explorador rodou fora do Haiku em {fora} de {todos} vezes: o `model` do pedido (ou a variável "
-                       "CLAUDE_CODE_SUBAGENT_MODEL) vale mais que o arquivo dele. Sem o `model`, ele volta ao Haiku.",
+                       "CLAUDE_CODE_SUBAGENT_MODEL_FORCE) vale mais que o arquivo dele. Sem o `model`, ele volta ao Haiku.",
                        f"limit-stretch:explorador ran outside Haiku {fora} out of {todos} times: the `model` in the call (or the "
-                       "CLAUDE_CODE_SUBAGENT_MODEL variable) wins over its own file. Without `model`, it goes back to Haiku."))
+                       "CLAUDE_CODE_SUBAGENT_MODEL_FORCE variable) wins over its own file. Without `model`, it goes back to Haiku."))
     cheias = sorted(((n, c, sid, ts) for sid, (n, c, ts) in sub["por_sessao"].items() if n >= MUITOS_SUBAGENTES), key=lambda x: -x[1])
     if cheias and tudo and sum(c for _, c, *_ in cheias) * 100 / tudo >= 5:
         recs.append(tr(f"{len(cheias)} sessão(ões) abriram {MUITOS_SUBAGENTES} ou mais subagentes: ",
@@ -1266,7 +1268,7 @@ def principal():
                        f"{arq} has {n} lines and goes into every request (about {milhar(tokens)} tokens). The documentation recommends "
                        f"fewer than {LINHAS_CLAUDE_MD} per file: move what only serves one kind of task to a skill, and what only applies to "
                        "part of the code to .claude/rules, with paths. Splitting it with @import does not shrink it."))
-    sem_uso = [] if a.projeto else [(nomes_mcp.get(i, i), por_pedido(v)) for (g, i), v in vem_de.most_common()
+    sem_uso = [] if a.projeto else [(nome_mcp(i), por_pedido(v)) for (g, i), v in vem_de.most_common()
                                     if g == "mcp" and not usos.get("mcp__" + i) and por_pedido(v) >= 300]
     if sem_uso and total_ctx and sum(v for _, v in sem_uso) * total_pedidos * 100 >= total_ctx:
         recs.append(tr(f"Servidores MCP sem nenhum uso nos {a.dias} dias põem uns {mil(sum(v for _, v in sem_uso))} em cada pedido: ",

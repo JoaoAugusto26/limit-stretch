@@ -846,6 +846,8 @@ confere("| Ferramentas e o resto (estas conversas não gravaram quais) | 51,1 mi
 s = raio_de("base-piso-en", do_comeco + gravado + dois, env={"PROMOCAO_IDIOMA": "en"})
 confere("| MCP servers: tools and instructions | 23.0k | 23% | srv 22.0k, Canva 1.0k |" in s and "D:\\proj\\CLAUDE.md has 201 lines" in s
         and "MCP servers with no use at all in 3 days put about 23k tokens into every request" in s, "raio-x: o mesmo em inglês")
+s = raio_de("base-piso-conector", [anexo("mcp_instructions_delta", 0, addedNames=["0b5de2e0-e6ed-4f9d-b195-dcf63714c662"], addedBlocks=["i" * 9_000])] + dois)
+confere("| 3,0 mil | 3% | conector 0b5de2e0 3,0 mil |" in s, "raio-x: conector sem o nome gravado aparece com o começo do código")
 confere("De onde vem o piso" not in raio_de("base-piso-antigo", dois), "raio-x: conversa sem esses registros não ganha a tabela do piso")
 (b20 / "projects" / "D--t" / "medida.jsonl").write_text("\n".join(conversa(*[(6_000, 3_000)] * 25)) + "\n", encoding="utf-8")
 s = raio_em(b20 / "projects")

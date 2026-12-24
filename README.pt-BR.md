@@ -24,6 +24,8 @@ modelos menores (Haiku e Sonnet).
   termos de uso.
 - **Diminui o custo de cada tarefa.** No Claude Code, cada pedido reenvia a conversa inteira (lida do cache, mais
   barata, mas ainda contada). O que mais pesa raramente é o nível de esforço: é um contexto grande relido muitas vezes.
+- **Não é um roteador de modelos.** Ele não manda o seu pedido para outro provedor quando o limite acaba: a conversa
+  continua na sua conta do Claude, e o plugin não faz nenhuma chamada de rede.
 
 ## Requisitos
 
@@ -115,6 +117,19 @@ Num clone do repositório, dentro da pasta dele, o raio-x também roda direto (n
 py -3 plugins/limit-stretch/scripts/raio_x.py --dias 7 --comparar
 ```
 
+O que o próprio Claude Code oferece e combina com o plugin:
+
+- **Resposta fraca?** Confira o pedido e o contexto, depois suba o esforço (`/effort`), e só então troque de modelo. Numa
+  conversa grande, dê `/compact` ou `/clear` antes do `/model`: cada modelo tem o próprio cache, e o novo relê a conversa
+  inteira sem ele.
+- **`/model opusplan`** planeja no Opus e executa no Sonnet. Cada entrada e cada saída do modo de plano é uma troca de
+  modelo: planeje uma vez, no começo, em vez de alternar.
+- **`/btw`** responde a uma dúvida rápida sem pôr a pergunta na conversa.
+- **Subagente Explore no Haiku:** ele roda no modelo da conversa. Um arquivo `~/.claude/agents/Explore.md` seu, com
+  `model: haiku` no cabeçalho, passa a valer no lugar dele.
+- **`CLAUDE_CODE_SUBAGENT_MODEL`** dá um modelo aos subagentes que não têm um. Os deste plugin têm.
+- **`/usage`** mostra quanto falta do limite. O raio-x mostra para onde ele foi.
+
 ## Resultados (no uso do autor)
 
 Medidos com o próprio `raio_x.py` do plugin nas transcrições que o Claude Code salva no computador. Os custos são
@@ -142,7 +157,7 @@ as regras do plugin já estavam ligadas nas duas semanas.
 | Regras da sessão (hook `SessionStart`) | Umas 400 palavras de preferências de economia: juntar chamadas de ferramenta independentes, ler só o necessário, delegar buscas amplas, não invalidar o cache, sugerir `/clear` quando o assunto muda. Voltam depois de `/clear` e `/compact`. |
 | Subagente `explorador` (Haiku) | Faz as buscas e leituras pesadas e devolve só um resumo, então a leitura nunca entra no contexto do modelo principal. |
 | Subagente `operario` (Sonnet) | Executa tarefas mecânicas já decididas (renomear em lote, arquivos repetitivos). |
-| Subagente `etapa` (mesmo modelo) | Faz um item independente de uma tarefa longa com o contexto pequeno (no uso do autor, uns 10 mil tokens no começo, contra uns 49 mil do general-purpose) e devolve só um resumo. |
+| Subagente `etapa` (mesmo modelo) | Faz um item independente de uma tarefa longa com o contexto pequeno (no uso do autor, uns 16 mil tokens no começo, contra uns 49 mil do general-purpose) e devolve só um resumo. |
 | Trava de leitura (`PreToolUse` no `Read`) | Segura uma vez a leitura inteira de um arquivo com mais de 120 KB, ou com mais de 1.200 linhas a partir de uns 30 KB, e sugere Grep com offset/limit. Repetir o mesmo Read em até 10 minutos deixa passar. |
 | Saída de teste mais curta (`PreToolUse` no `Bash`) | Uma rodada de testes (pytest, npm test, mvn test, gradle, go, cargo, dotnet) devolve só as últimas 150 linhas; o código de saída continua o dos testes. Só mexe em comandos simples. |
 | Screenshots em meia escala (navegador do app) | Um screenshot pedido sem escala sai em 0,5: mais ou menos um quarto dos tokens, e cada pedido seguinte relê a imagem. Zoom e escalas explícitas ficam como estão. |
@@ -150,7 +165,7 @@ as regras do plugin já estavam ligadas nas duas semanas.
 | Ponto da compactação (`compactacao.py`) | Da versão 2.1.334 em diante, a janela automática do Claude Code nos modelos de 1 milhão é de 400 mil tokens, e a compactação acontece em uns 367 mil. O plugin calcula onde a sua sessão compacta (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `/autocompact` e `autoCompactWindow`, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, a versão do Claude Code) para os avisos, a linha de status e o raio-x. Se uma versão antiga do instalador pôs `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=40`, da 2.1.334 em diante esse ajuste atrasa a compactação, e o instalador oferece tirar. |
 | Passagem (skill `passar-a-limpo` + hook de sessão) | Grava o estado da tarefa em `.claude/passagem.md` (até 40 linhas; não commite); depois do `/clear`, a sessão nova é avisada para ler. Troca o `/compact`, que relê a conversa inteira para resumir, por uma nota curta e um `/clear`, que é de graça mas apaga a conversa do contexto. Numa sessão aberta por outra, que só compartilha a pasta e não pode gravar em `.claude/`, a passagem vai para a pasta de dados do plugin (`CLAUDE_PLUGIN_DATA`). |
 | Linha de status | Modelo e esforço, uso de 5 horas (com a hora em que zera) e da semana, tamanho do contexto ao lado do ponto de compactação automática ("contexto 120/367 mil") e se o cache está quente. |
-| Skill `render-mais` e `raio_x.py` | Um raio-x do uso nas suas próprias transcrições: custo por tipo de token, cache reescrito inteiro e por quê, compactações, quanto cada ferramenta pesou enquanto ficou no contexto, imagens, custo do advisor, buscas longas na conversa principal, uma simulação de compactar antes, o que o próprio plugin fez, as mensagens suas que mais custaram, os plugins ligados que ficaram sem uso e, com `--comparar`, uma comparação lado a lado com o período anterior. Termina com recomendações calculadas a partir desses números. |
+| Skill `render-mais` e `raio_x.py` | Um raio-x do uso nas suas próprias transcrições: custo por tipo de token, de onde vem o que entra em todo pedido (ferramentas, servidores MCP, skills, CLAUDE.md), cache reescrito inteiro e por quê, compactações, quanto cada ferramenta pesou enquanto ficou no contexto, imagens, custo do advisor e de cada subagente por modelo, o que rodou sem você digitar, buscas longas na conversa principal, uma simulação de compactar antes, o que o próprio plugin fez, as mensagens suas que mais custaram, os plugins ligados que ficaram sem uso e, com `--comparar`, uma comparação lado a lado com o período anterior. Termina com recomendações calculadas a partir desses números. |
 
 ## Codex
 
@@ -196,7 +211,7 @@ No Claude Code, defina as variáveis no bloco `env` do `~/.claude/settings.json`
 py -3 tests/teste_plugin.py
 ```
 
-São mais de 200 verificações: os manifestos, cada hook com entrada de exemplo e com entrada malformada (nenhum hook pode
+São mais de 300 verificações: os manifestos, cada hook com entrada de exemplo e com entrada malformada (nenhum hook pode
 mostrar erro), cada hook rodando pelo shell com o `py` e só com o `python3` (como no Mac e no Linux), a linha de
 status, o raio-x em transcrições reais e sintéticas, o instalador num `settings.json` de
 teste e os textos em português e em inglês.

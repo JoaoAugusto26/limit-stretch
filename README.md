@@ -26,6 +26,8 @@ trips, and expensive reading done by the expensive model.
   example) breaks the terms of use.
 - **It lowers the cost of each task.** In Claude Code, every request resends the whole conversation (read from cache,
   cheaper, but still counted). What weighs most is rarely the effort level: it is a large context reread many times.
+- **It is not a model router.** It does not send your request to another provider when the limit runs out: the
+  conversation stays in your Claude account, and the plugin makes no network calls.
 
 ## Results (author's own usage)
 
@@ -52,7 +54,7 @@ Code default, and the plugin's rules were already on in both weeks.
 | Session rules (`SessionStart` hook) | About 400 words of saving preferences: batch independent tool calls, read only what's needed, delegate wide searches, don't invalidate the cache, suggest `/clear` when the topic changes. Re-added after `/clear` and `/compact`. |
 | `explorador` subagent (Haiku) | Does heavy searching and reading and returns only a summary, so the reading never enters the main model's context. |
 | `operario` subagent (Sonnet) | Runs mechanical, already-decided tasks (batch renames, repetitive files). |
-| `etapa` subagent (same model) | Runs one independent item of a long task with a small context (about 10k tokens at the start, versus about 49k for general-purpose) and returns only a summary. |
+| `etapa` subagent (same model) | Runs one independent item of a long task with a small context (in the author's usage, about 16k tokens at the start, versus about 49k for general-purpose) and returns only a summary. |
 | Read guard (`PreToolUse` on `Read`) | Holds a whole-file read of a file over 1,200 lines or 120 KB once and suggests Grep with offset/limit. Repeating the same Read lets it through. |
 | Shorter test output (`PreToolUse` on `Bash`) | A test run (pytest, npm test, mvn test, gradle, go, cargo, dotnet) returns only the last 150 lines; the exit code stays the tests'. Only touches simple commands. |
 | Half-scale screenshots (in-app browser) | A screenshot requested without a scale comes out at 0.5: about a quarter of the tokens, and every later request rereads it. Zoom and explicit scales are left alone. |
@@ -60,7 +62,7 @@ Code default, and the plugin's rules were already on in both weeks.
 | Compaction point (`compactacao.py`) | Since version 2.1.334, Claude Code compacts on its own near 400k tokens on 1M models (at about 367k). The plugin works out where your session compacts (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `/autocompact` and `autoCompactWindow`, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, the Claude Code version) for the warnings, the status line and the X-ray. Earlier versions of the installer set `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=40`, which compacted near 392k when the default was near 967k; from 2.1.334 on it delays compaction, so the installer now offers to remove it. |
 | Hand-off (`passar-a-limpo` skill + session hook) | Writes the task state to `.claude/passagem.md` (up to 40 lines); after `/clear`, the new session is told to read it. Replaces the expensive `/compact` with the free `/clear`. In a session that only shares the folder, the note goes to the plugin's data folder (`CLAUDE_PLUGIN_DATA`). |
 | Status line | Model and effort, 5-hour and weekly usage (with reset time), context size next to the auto-compaction point ("context 120k/367k"), and whether the cache is warm. |
-| `render-mais` skill and `raio_x.py` | A usage X-ray of your own transcripts: cost by token type, full cache rewrites and why, compactions, what each tool weighed while it stayed in context, images, advisor cost, long searches in the main conversation, a simulation of compacting earlier, what the plugin itself did, the messages of yours that cost the most, enabled plugins that went unused, and, with `--comparar`, a side-by-side with the previous period. Ends with recommendations computed from those numbers. |
+| `render-mais` skill and `raio_x.py` | A usage X-ray of your own transcripts: cost by token type, where the part that goes into every request comes from (tools, MCP servers, skills, CLAUDE.md), full cache rewrites and why, compactions, what each tool weighed while it stayed in context, images, the cost of the advisor and of each subagent by model, what ran without you typing, long searches in the main conversation, a simulation of compacting earlier, what the plugin itself did, the messages of yours that cost the most, enabled plugins that went unused, and, with `--comparar`, a side-by-side with the previous period. Ends with recommendations computed from those numbers. |
 
 ## Requirements
 
@@ -135,6 +137,19 @@ The installer offers it. With the GitHub route, add it to `~/.claude/settings.js
 }
 ```
 
+## Claude Code features that pair well with it
+
+- **Weak answer?** Check the request and the context, then raise the effort (`/effort`), and only then switch models. In a
+  large conversation, run `/compact` or `/clear` before `/model`: each model has its own cache, and the new one rereads
+  the whole conversation without it.
+- **`/model opusplan`** plans on Opus and executes on Sonnet. Entering and leaving plan mode are both model switches: plan
+  once, at the start, instead of going back and forth.
+- **`/btw`** answers a quick question without adding it to the conversation.
+- **The Explore subagent on Haiku:** it runs on the conversation's model. Your own `~/.claude/agents/Explore.md`, with
+  `model: haiku` in the header, takes its place.
+- **`CLAUDE_CODE_SUBAGENT_MODEL`** gives a model to the subagents that don't set one. The ones in this plugin do.
+- **`/usage`** shows how much of the limit is left. The X-ray shows where it went.
+
 ## Usage X-ray
 
 ```
@@ -184,7 +199,7 @@ Python 3.9+ (`py` on Windows, `python3` on macOS and Linux).
 py -3 tests/teste_plugin.py
 ```
 
-More than 200 checks: the manifests, every hook with sample and malformed input (no hook may ever surface an error), every
+More than 300 checks: the manifests, every hook with sample and malformed input (no hook may ever surface an error), every
 hook run through the shell with `py` and with only `python3` (as on macOS and Linux), the status line, the X-ray on real and synthetic transcripts, the installer on a test `settings.json`, and the English and Portuguese texts.
 
 The suite also runs on GitHub Actions, on Linux, macOS, and Windows (plus Python 3.9 on Linux), on every push
