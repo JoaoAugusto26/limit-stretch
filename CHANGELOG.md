@@ -3,6 +3,35 @@
 Notable changes to the plugin. Versions follow [Semantic Versioning](https://semver.org/). Claude Code only delivers
 an update when `version` in [`plugin.json`](plugins/limit-stretch/.claude-plugin/plugin.json) changes.
 
+## [2.1.0] - 2026-12-24
+
+### Added
+- Usage X-ray: what ran without you typing (background task notices, scheduled prompts and loops, messages from other
+  sessions) is counted apart from your messages, with the share of the cost by origin. Scheduled prompts and loops that
+  reach 5% of the cost become a recommendation.
+- Usage X-ray: a table of the subagents by type and model, with how many ran, their requests, their share of the total
+  cost, and how much of it went to the advisor they called. It recommends what to change when that advisor weighs, when
+  `explorador` ran on a model other than Haiku, and when one session opened 20 or more subagents.
+- Usage X-ray: where the fixed part of every request comes from (Claude Code's tools, MCP servers, instructions, skills,
+  subagents, CLAUDE.md and memory, hooks), with the heaviest ones in each group. A CLAUDE.md over 200 lines and MCP
+  servers with no use in the period become recommendations.
+- READMEs: the Claude Code features that pair well with the plugin, and why it is not a model router.
+
+### Changed
+- The three subagents no longer call the advisor, which reads their whole conversation without cache. `etapa` and
+  `operario` don't change a test to make it pass, say in the first line when the goal wasn't met, and copy the last lines
+  of the real output.
+- Session rules: don't pass `model` when calling one of the three subagents (it overrides the one in their file), and
+  what a request to them needs to say.
+- Usage X-ray: the characters per token are measured in your own conversations instead of assumed, and the prices cover
+  the 5.6 models and Haiku 5.5.
+- READMEs: results measured again with the corrected X-ray, and `etapa` starts with about 16k tokens since Claude Code
+  2.1.354 (it was 10k).
+
+### Fixed
+- Usage X-ray: a task notice no longer counts as a message of yours, so the cost per message is right.
+- Usage X-ray: a response copied to another conversation counts once.
+
 ## [2.0.0] - 2026-12-08
 
 ### Changed

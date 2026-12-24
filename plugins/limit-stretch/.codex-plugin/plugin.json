@@ -1,6 +1,6 @@
 {
   "name": "limit-stretch",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Makes the Codex usage limit go further without lowering the model or the effort: saving rules at session start, large-context warnings, shorter test output and a handoff skill so /clear can replace automatic compaction.",
   "author": {
     "name": "João Augusto",
