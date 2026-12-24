@@ -581,6 +581,42 @@ confere("## Mensagens suas que mais custaram" in s and "| /codex:rescue conserta
         and "| barata | D--t | 1 |" in s and "| (aviso automático, sem texto seu) | D--t | 1 |" in s
         and s.index("/codex:rescue conserta") < s.index("| barata |"),
         "raio-x: mensagens que mais custaram, com o comando digitado, a ordem pelo custo e sem o pedido de antes delas")
+# raio-x: só o que a pessoa digitou conta como mensagem dela. Aviso de tarefa, rotina, relato de agente e retomada do app começam
+# respostas sozinhos (o Claude Code marca em turnOrigin; antes, em origin; antes ainda, só no texto do aviso de tarefa).
+def de(txt, minuto, **campos):
+    return json.dumps({"type": "user", "timestamp": iso(minuto), **campos, "message": {"role": "user", "content": txt}})
+aviso = "<task-notification>terminou</task-notification>"
+linhas_o = [de("faz tudo", 0, turnOrigin="human", promptSource="sdk"), pedido("o1", 1, 0, 60_000),
+            de("Base directory for this skill: x", 2, isMeta=True), pedido("o2", 3, 100_000, 0),   # no meio da resposta
+            de(aviso, 4, turnOrigin="task_notification"), pedido("o3", 5, 100_000, 0),
+            de(aviso, 6, origin={"kind": "task-notification"}), pedido("o4", 7, 100_000, 0),
+            de(aviso, 8), pedido("o5", 9, 100_000, 0),
+            de("Another Claude session sent a message", 10, turnOrigin="peer", isMeta=True), pedido("o6", 11, 100_000, 0),
+            de("This session is being continued", 12, turnOrigin="peer", isCompactSummary=True), pedido("o7", 13, 100_000, 0),
+            de("Rotina da noite", 14, turnOrigin="scheduled", isMeta=True), pedido("o8", 15, 100_000, 0),
+            de("I hit my usage limit", 16, turnOrigin="host_synthetic"), pedido("o9", 17, 100_000, 0),
+            de("valeu", 18), pedido("o10", 19, 100_000, 0),
+            de("[Request interrupted by user]", 20), de("<local-command-stdout>Set model</local-command-stdout>", 21)]
+s = raio_de("base-origem", linhas_o)
+confere("Pedidos por mensagem sua:** 5 (2 mensagens)" in s, "raio-x: só o que foi digitado conta como mensagem")
+# Custo: o primeiro pedido, 0,49 (60 mil escritos por 1 h e 500 de saída); os outros nove, 0,03 cada. Sozinhos: 0,21 de 0,76
+confere("Sem você digitar:** 6 respostas começaram sozinhas, 28% do custo das conversas principais: 3 de aviso de tarefa em segundo "
+        "plano (12%), 1 de mensagem de outra sessão ou agente (8%), 1 de rotina agendada (4%), 1 de aviso do app ou script (4%)." in s
+        and "Rotinas agendadas e ciclos" not in s,
+        "raio-x: conta à parte o que rodou sem a pessoa digitar, por origem; o resumo da compactação não muda de dono")
+confere("| faz tudo | D--t | 9 |" in s and "| valeu | D--t | 1 |" in s and "Rotina da noite" not in s and "Another Claude" not in s,
+        "raio-x: a mensagem que mais custou soma o que rodou sozinho depois dela")
+s = raio_de("base-origem-en", linhas_o, env={"PROMOCAO_IDIOMA": "en"})
+confere("Requests per message you sent:** 5 (2 messages)" in s and "Without you typing:** 6 replies started on their own, 28% of the "
+        "main conversations' cost: 3 from a background task notice (12%), 1 from a message from another session or agent (8%), 1 from a "
+        "scheduled routine (4%), 1 from an app notice or script (4%)." in s, "raio-x: o mesmo em inglês")
+ciclos = [de("vigia isso", 0), pedido("c0", 1, 0, 60_000)]
+for i in range(10):  # cada ciclo da rotina: 2 pedidos com 200 mil tokens
+    ciclos += [de("Rotina", 2 + 3 * i, turnOrigin="scheduled", isMeta=True), pedido(f"ca{i}", 3 + 3 * i, 200_000, 0), pedido(f"cb{i}", 4 + 3 * i, 200_000, 0)]
+s = raio_de("base-ciclos", ciclos)
+confere("Rotinas agendadas e ciclos de /loop rodaram 10 vezes sem você digitar e levaram 67% do custo das conversas principais: em média, "
+        "2 pedido(s) por vez, cada um relendo 200 mil tokens" in s, "raio-x: rotina que pesa vira recomendação, com o custo de cada ciclo")
+confere("Sem você digitar" not in raio_de("base-origem-so", linhas_o[:2]), "raio-x: sem resposta automática, sem essa linha")
 confere(raio_x.resumo_mensagem("a" * 100).endswith("…") and len(raio_x.resumo_mensagem("a" * 100)) == 70
         and raio_x.resumo_mensagem("  vê\n o\tlog  ") == "vê o log", "raio-x: a mensagem vira uma linha curta")
 linhas22 = [pedido("t0", 0, 0, 60_000), diga("trabalha sozinho até 70%")] + [pedido(f"t{i}", i, 200_000, 0) for i in range(1, 101)]

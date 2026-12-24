@@ -35,8 +35,8 @@ prices, the best available proxy, since the plan's limit accounting is not publi
 | | Nov 21–27, 2026 | Nov 28 – Dec 4, 2026 |
 |---|---|---|
 | Average context per request | 547k tokens | 268k tokens (−51%) |
-| Requests per typed message | 52 | 24 |
-| Estimated cost per typed message | | −76% |
+| Requests per typed message | 49 | 24 |
+| Estimated cost per typed message | | −74% |
 
 Between the two weeks, compaction moved earlier: from the Claude Code default before 2.1.334, near 967k tokens, to near
 392k, set by the plugin's installer. Since 2.1.334, Claude Code itself compacts near 367k by default on 1M models.

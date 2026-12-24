@@ -39,7 +39,7 @@ Pesando cada tipo de token pelo preço da API (no Opus 5.5, ler do cache custa 0
 
 **A compactação em 40% funcionou.** Desde 29/11, todas as compactações por tamanho foram perto de 392 mil tokens, e
 o contexto médio por pedido caiu de 547 mil (21 a 27/11) para 268 mil (28/11 a 04/12): 51% a menos. O custo estimado
-por mensagem digitada caiu 76%. Da versão 2.1.334 em diante,
+por mensagem digitada caiu 74%. Da versão 2.1.334 em diante,
 o próprio Claude Code compacta perto de 367 mil por padrão, e o ajuste de 40% deixou de ser preciso (agora ele
 atrasa a compactação: veja o ponto da compactação, abaixo).
 

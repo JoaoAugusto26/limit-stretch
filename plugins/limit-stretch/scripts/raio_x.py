@@ -57,6 +57,9 @@ LEITURA = {"Read", "Grep", "Glob", "WebFetch", "WebSearch"}
 MCP_LEITURA = re.compile(r"^mcp__.+__(get_|list_|.*(read|grep|search|find|query|fetch))", re.I)
 BASH_LEITURA = re.compile(r"^\s*(cat|head|tail|sed -n|grep|rg|ls|wc|git (log|show|diff|status))\b")
 CORRIDA = 4
+# Resposta que comecou sem a pessoa digitar, pela marca que o Claude Code grava (turnOrigin, ou origin.kind antes dele). As
+# outras marcas que nao sao "human" (host_synthetic, sdk) sao "app". Medido em 24/12: de 394 "mensagens", 56 foram digitadas.
+SOZINHAS = {"task_notification": "tarefa", "task-notification": "tarefa", "peer": "agente", "scheduled": "rotina"}
 TURNO_LONGO = 100  # pedidos numa resposta so: de 30/11 a 07/12, os 6 turnos assim levaram 57% do custo
 # Subagente no comeco (1o pedido, medido em 07/12): explorador (6 ferramentas) 10 mil de mediana em 21; general-purpose
 # (todas as ferramentas) 49 mil em 6. A etapa de verdade comecou com 9,1 mil (07/12, 1 caso): conta 10 mil com folga.
@@ -141,15 +144,25 @@ def hora(d):
     return t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)
 
 
-def eh_mensagem_do_usuario(d, conteudo):
-    if d.get("isMeta") or d.get("isCompactSummary"):
-        return False
+def quem_comecou(d, conteudo):
+    """Quem comecou uma resposta nesta linha: "voce" (mensagem digitada) ou, se ela comecou sozinha, "tarefa", "agente",
+    "rotina" ou "app". None se a linha nao comeca nenhuma: resultado de ferramenta, texto que o Claude Code poe no meio da
+    resposta (isMeta sem marca) ou resumo da compactacao, que continua com quem ja era o dono."""
     if isinstance(conteudo, str):
-        return bool(conteudo.strip())
-    if isinstance(conteudo, list):
-        tipos = {c.get("type") for c in conteudo if isinstance(c, dict)}
-        return "text" in tipos and "tool_result" not in tipos
-    return False
+        tem_texto = bool(conteudo.strip())
+    else:
+        tipos = {c.get("type") for c in conteudo if isinstance(c, dict)} if isinstance(conteudo, list) else set()
+        tem_texto = "text" in tipos and "tool_result" not in tipos
+    if not tem_texto or d.get("isCompactSummary"):
+        return None
+    origem = d.get("origin")
+    marca = d.get("turnOrigin") or (origem.get("kind") if isinstance(origem, dict) else None)
+    if marca:
+        return "voce" if marca == "human" else SOZINHAS.get(str(marca), "app")
+    texto = texto_mensagem(conteudo).lstrip()
+    if d.get("isMeta") or texto.startswith(("[Request interrupted", "<local-command-stdout>")):  # interrupcao, saida de um /comando
+        return None
+    return "tarefa" if texto.startswith("<task-notification>") else "voce"
 
 
 def so_leitura(nome, entrada):
@@ -265,7 +278,7 @@ def analisar(arquivo, validade_cache=60, desde=None, ate=None, contados=None):
              "permanencia": [],   # (caracteres, imagens, ferramenta), ja vezes os pedidos em que ficou no contexto
              "medida": Counter(),  # caracteres de resultados, tokens que eles somaram ao contexto e quantas medidas
              "inteira": True, "plugin": Counter(), "busca": [],
-             "por_mensagem": [],  # [resumo da mensagem do usuario, ids dos pedidos ate a proxima], na ordem
+             "por_mensagem": [],  # [resumo da mensagem, ids dos pedidos ate a proxima, quem comecou], na ordem
              "usos": Counter()}   # plugin -> vezes que algo dele foi usado
     ultimo_t = ultimo_modelo = None
     limite_desde = compactou_desde = False
@@ -382,11 +395,12 @@ def analisar(arquivo, validade_cache=60, desde=None, ate=None, contados=None):
         elif d.get("type") == "user":
             if '"tool_result"' not in linha:
                 limpo = False
-            if eh_mensagem_do_usuario(d, conteudo):
-                extra["mensagens"] += 0 if copiada else 1
+            quem = quem_comecou(d, conteudo)
+            if quem:
+                extra["mensagens"] += 0 if copiada or quem != "voce" else 1
                 ordem.append(None)
                 texto = texto_mensagem(conteudo)
-                extra["por_mensagem"].append([resumo_mensagem(texto), []])
+                extra["por_mensagem"].append([resumo_mensagem(texto), [], quem])
                 extra["usos"].update(m.group(1) for m in COMANDO.finditer(texto))
             for c in conteudo if isinstance(conteudo, list) else []:
                 if isinstance(c, dict) and c.get("type") == "tool_result":
@@ -605,7 +619,10 @@ def principal():
     imagens_por, permanencia, chamadas, plugin = Counter(), Counter(), Counter(), Counter()
     contados, medida = set(), Counter()  # ids ja contados (veja analisar); caracteres por token medidos
     trazidos, ficaram = [], []  # resultados e o que ficou no contexto, em caracteres e imagens ate ter a medida
-    caras, usos = [], Counter()  # (custo, pedidos, mensagem, pasta) de cada mensagem do usuario; plugin -> usos
+    caras, usos = [], Counter()  # (custo, pedidos, contexto medio) de cada resposta; plugin -> usos
+    suas = []  # [custo, pedidos, mensagem, pasta, contexto somado] de cada mensagem digitada, com o que rodou sozinho depois dela
+    # Respostas que comecaram sem a pessoa digitar, por origem: quantas, o custo, os pedidos e o contexto relido
+    sozinhas, custo_sozinhas, pedidos_sozinhas, ctx_sozinhas = Counter(), Counter(), Counter(), Counter()
     etapas = 0.0  # US$ que os turnos longos teriam poupado com cada item no subagente etapa (simulado)
     busca = [0, 0, 0]  # sequencias de pedidos so de leitura nas conversas principais, pedidos, contexto relido
     adv = {"n": 0, "entrada": 0, "sessoes": set(), "modelo": Counter()}  # advisor e outros modelos no meio da resposta
@@ -644,11 +661,22 @@ def principal():
         medida.update(extra["medida"])
         plugin.update(extra["plugin"])
         usos.update(extra["usos"])
-        for texto, ids in extra["por_mensagem"]:
+        sua = None
+        for texto, ids, quem in extra["por_mensagem"]:
+            if quem == "voce":
+                sua = [0.0, 0, texto, f.parent.name, 0]
+                suas.append(sua)
             qs = [pedidos[i] for i in ids if i in pedidos]
             if qs:
-                caras.append((sum(sum(custo(q).values()) for q in qs), len(qs), texto, f.parent.name,
-                              sum(q["ctx"] for q in qs) // len(qs)))
+                valor, relido = sum(sum(custo(q).values()) for q in qs), sum(q["ctx"] for q in qs)
+                caras.append((valor, len(qs), relido // len(qs)))
+                if quem != "voce":
+                    sozinhas[quem] += 1
+                    custo_sozinhas[quem] += valor
+                    pedidos_sozinhas[quem] += len(qs)
+                    ctx_sozinhas[quem] += relido
+                if sua:
+                    sua[0], sua[1], sua[4] = sua[0] + valor, sua[1] + len(qs), sua[4] + relido
                 if len(qs) >= TURNO_LONGO:
                     real, sim = simular_etapas(qs)
                     etapas += real - sim
@@ -724,6 +752,17 @@ def principal():
                  "volta de ferramenta é um pedido que relê o contexto.",
                  f"- **Requests per message you sent:** {total_pedidos / mensagens:.0f} ({mensagens} messages). Each tool "
                  "round trip is a request that rereads the context."))
+    if sozinhas:
+        origem = {"tarefa": tr("aviso de tarefa em segundo plano", "a background task notice"),
+                  "agente": tr("mensagem de outra sessão ou agente", "a message from another session or agent"),
+                  "rotina": tr("rotina agendada", "a scheduled routine"),
+                  "app": tr("aviso do app ou script", "an app notice or script")}
+        parte = pct(sum(custo_sozinhas.values()), sum(gasto.values()))
+        print(tr(f"- **Sem você digitar:** {sum(sozinhas.values())} respostas começaram sozinhas, {parte} do custo das conversas "
+                 "principais: ", f"- **Without you typing:** {sum(sozinhas.values())} replies started on their own, {parte} of the "
+                 "main conversations' cost: ")
+              + ", ".join(tr(f"{n} de {origem[q]}", f"{n} from {origem[q]}") + f" ({pct(custo_sozinhas[q], sum(gasto.values()))})"
+                          for q, n in sozinhas.most_common()) + tr(". Não contam como mensagem sua.", ". They do not count as your messages."))
     if busca[0]:
         print(tr(f"- **Busca na conversa principal:** {busca[0]} sequência(s) de {CORRIDA} ou mais pedidos só de leitura "
                  f"(Read, Grep, comandos e consultas que só leem), {busca[1]} pedidos, {pct(busca[2], total_ctx)} do "
@@ -873,19 +912,21 @@ def principal():
     print("|---|---|---|---|---|---|")
     for tot, n, med, mx, pasta, sid in sorted(sessoes, reverse=True)[:5]:
         print(f"| {pasta[:40]} | {sid} | {n} | {mil(med)} | {mil(mx)} | {mil(tot)} |")
-    if caras and total_gasto:
+    suas = [x for x in suas if x[1]]
+    if suas and total_gasto:
         print(tr("\n## Mensagens suas que mais custaram\n", "\n## Your messages that cost the most\n"))
-        print(tr("Cada mensagem soma os pedidos até a próxima: as idas e voltas de ferramenta da resposta a ela. Muitos "
-                 "pedidos pedem menos idas e voltas; contexto médio alto pede passar a limpo e /clear entre as etapas.\n",
-                 "Each message adds up the requests until the next one: the tool round trips of the reply to it. Many "
-                 "requests call for fewer round trips; a high average context calls for passar-a-limpo and /clear "
-                 "between steps.\n"))
+        print(tr("Cada mensagem soma os pedidos até a sua próxima: as idas e voltas de ferramenta da resposta a ela e o que "
+                 "rodou sozinho depois (avisos de tarefa, rotinas). Muitos pedidos pedem menos idas e voltas; contexto médio "
+                 "alto pede passar a limpo e /clear entre as etapas.\n",
+                 "Each message adds up the requests until your next one: the tool round trips of the reply to it and what ran "
+                 "on its own after it (task notices, routines). Many requests call for fewer round trips; a high average "
+                 "context calls for passar-a-limpo and /clear between steps.\n"))
         print(tr("| Mensagem | Pasta | Pedidos | Contexto médio | Parte do custo |",
                  "| Message | Folder | Requests | Average context | Share of cost |"))
         print("|---|---|---|---|---|")
-        for c, n, texto, pasta, ctx in sorted(caras, key=lambda x: -x[0])[:5]:
+        for c, n, texto, pasta, relido in sorted(suas, key=lambda x: -x[0])[:5]:
             pasta = pasta if len(pasta) <= 30 else "…" + pasta[-29:]  # o fim do nome e o que distingue a pasta
-            print(f"| {texto} | {pasta} | {n} | {mil(ctx)} | {pct(c, total_gasto)} |")
+            print(f"| {texto} | {pasta} | {n} | {mil(relido // n)} | {pct(c, total_gasto)} |")
     # Plugins parados: so sem --projeto, que deixaria de fora o uso nas outras pastas
     parados = [] if a.projeto else plugins_parados(usos, razao=razao)
     if parados:
@@ -1013,6 +1054,16 @@ def principal():
                        "its own model, and the cost grows with the size of the conversation. It costs less at the start of "
                        "a task, while the conversation is still small; in a large conversation, run passar-a-limpo and call "
                        "it after /clear."))
+    if total_gasto and custo_sozinhas["rotina"] * 100 / total_gasto >= 5:
+        n, qtos = sozinhas["rotina"], pedidos_sozinhas["rotina"]
+        recs.append(tr(f"Rotinas agendadas e ciclos de /loop rodaram {n} vezes sem você digitar e levaram "
+                       f"{pct(custo_sozinhas['rotina'], total_gasto)} do custo das conversas principais: em média, {qtos / n:.0f} pedido(s) "
+                       f"por vez, cada um relendo {mil(ctx_sozinhas['rotina'] // qtos)}. Rode-os numa conversa só deles e curta, combine "
+                       "quando param (número de vezes ou condição) e aumente o intervalo se quase nunca há novidade.",
+                       f"Scheduled routines and /loop cycles ran {n} times without you typing and took "
+                       f"{pct(custo_sozinhas['rotina'], total_gasto)} of the main conversations' cost: on average, {qtos / n:.0f} "
+                       f"request(s) each time, each one rereading {mil(ctx_sozinhas['rotina'] // qtos)}. Run them in a short conversation "
+                       "of their own, set when they stop (number of runs or a condition) and widen the interval if there is rarely news."))
     if total_gasto and causas["troca de modelo"] * 100 / total_gasto >= 2:
         recs.append(tr(f"Trocar de modelo no meio da conversa reescreveu o cache: {pct(causas['troca de modelo'], total_gasto)} "
                        "do custo. Escolha o modelo no começo e troque só ao mudar de assunto.",
@@ -1079,7 +1130,7 @@ def principal():
     turnos_longos = [x for x in caras if x[1] >= TURNO_LONGO]
     parte_longos = sum(x[0] for x in turnos_longos) * 100 / total_gasto if total_gasto else 0
     if parte_longos >= 30:
-        ctx_longos = sum(x[4] * x[1] for x in turnos_longos) // sum(x[1] for x in turnos_longos)
+        ctx_longos = sum(x[2] * x[1] for x in turnos_longos) // sum(x[1] for x in turnos_longos)
         recs.append(tr(f"{len(turnos_longos)} mensagem(ns) viraram turnos de {TURNO_LONGO} ou mais pedidos e levaram "
                        f"{parte_longos:.0f}% do custo, com contexto médio de {mil(ctx_longos)}: cada pedido do turno relê a "
                        "conversa inteira. Numa tarefa longa (fila de itens, trabalhar até um teto de uso), comece numa "

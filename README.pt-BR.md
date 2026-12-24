@@ -128,8 +128,8 @@ Claude Code compacta perto de 367 mil por padrão nos modelos de 1 milhão, e es
 | | 21 a 27/11/2026 | 28/11 a 04/12/2026 |
 |---|---|---|
 | Contexto médio por pedido | 547 mil tokens | 268 mil tokens (−51%) |
-| Pedidos por mensagem digitada | 52 | 24 |
-| Custo estimado por mensagem digitada | | −76% |
+| Pedidos por mensagem digitada | 49 | 24 |
+| Custo estimado por mensagem digitada | | −74% |
 
 Depois da 2.1.334, o contexto médio ficou entre 199 e 241 mil tokens por pedido (5 a 24/12/2026). Isso não mostra quanto o
 plugin economiza hoje: a queda da tabela veio principalmente da compactação mais cedo, que virou padrão do Claude Code, e
