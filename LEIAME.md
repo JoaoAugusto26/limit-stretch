@@ -16,13 +16,13 @@ Um plugin do Claude Code que faz o limite de uso render mais **sem baixar o mode
 
 ## Para onde vai o seu limite hoje
 
-No uso do autor, o raio-x de uma semana (28/11 a 05/12/2026, contando só os pedidos do período) mostrou:
+No uso do autor, o raio-x de uma semana (28/11 a 04/12/2026, contando só os pedidos do período) mostrou:
 
 | | |
 |---|---|
-| Pedidos ao modelo | 2.381, em 7 sessões; **cerca de 21 pedidos para cada mensagem sua** |
-| Contexto relido | **634 milhões de tokens**, uma média de **266 mil por pedido** |
-| Texto gerado (inclusive o pensamento) | 2,0 milhões de tokens |
+| Pedidos ao modelo | 2.296, em 7 sessões; **cerca de 24 pedidos para cada mensagem digitada** |
+| Contexto relido | **616 milhões de tokens**, uma média de **268 mil por pedido** |
+| Texto gerado (inclusive o pensamento) | 1,9 milhão de tokens |
 | Imagens nos resultados de ferramenta | 175 |
 | Pedidos no Opus | 100% |
 
@@ -31,15 +31,15 @@ Pesando cada tipo de token pelo preço da API (no Opus 5.5, ler do cache custa 0
 
 | | |
 |---|---|
-| Cache lido (reler a conversa a cada pedido) | **51%** |
-| Cache escrito | **25%**. O cache reescrito inteiro (23 vezes: 14 na volta de uma pausa de mais de 1 h, 8 depois de compactar) foi 7% do total |
+| Cache lido (reler a conversa a cada pedido) | **52%** |
+| Cache escrito | **24%**. O cache reescrito inteiro (21 vezes: 13 na volta de uma pausa de mais de 1 h, 7 depois de compactar) foi 7% do total |
 | Saída | 16% |
-| Advisor (outro modelo, que lê a conversa inteira sem cache) | **9%**: 11 chamadas, cada uma como uns 21 pedidos comuns |
-| Piso fixo por pedido (sistema, ferramentas, skills) | uns 79 mil tokens, 30% do contexto relido |
+| Advisor (outro modelo, que lê a conversa inteira sem cache) | **8%**: 10 chamadas, cada uma como uns 21 pedidos comuns |
+| Piso fixo por pedido (sistema, ferramentas, skills) | uns 79 mil tokens, 29% do contexto relido |
 
 **A compactação em 40% funcionou.** Desde 29/11, todas as compactações por tamanho foram perto de 392 mil tokens, e
-o contexto médio por pedido caiu de 440 mil para 249 mil: 43% a menos (raio-x de 14 dias). Comparando uma semana com
-a anterior (`raio_x.py --comparar`), o custo estimado por mensagem do usuário caiu 72%. Da versão 2.1.334 em diante,
+o contexto médio por pedido caiu de 547 mil (21 a 27/11) para 268 mil (28/11 a 04/12): 51% a menos. O custo estimado
+por mensagem digitada caiu 76%. Da versão 2.1.334 em diante,
 o próprio Claude Code compacta perto de 367 mil por padrão, e o ajuste de 40% deixou de ser preciso (agora ele
 atrasa a compactação: veja o ponto da compactação, abaixo).
 

@@ -32,15 +32,18 @@ trips, and expensive reading done by the expensive model.
 Measured with the plugin's own `raio_x.py` on the transcripts Claude Code saves locally. Costs are estimated at API
 prices, the best available proxy, since the plan's limit accounting is not public.
 
-| | Before | After |
+| | Nov 21–27, 2026 | Nov 28 – Dec 4, 2026 |
 |---|---|---|
-| Average context per request (14 days, around enabling early compaction) | 440k tokens | 249k tokens (−43%) |
-| Average context per request (one week vs. the week before) | 551k tokens | 261k tokens (−53%) |
-| Estimated cost per user message (one week vs. the week before) | | −72% |
-| Requests per user message (one week vs. the week before) | 39 | 22 |
+| Average context per request | 547k tokens | 268k tokens (−51%) |
+| Requests per typed message | 52 | 24 |
+| Estimated cost per typed message | | −76% |
 
-These numbers are from before Claude Code 2.1.334, when the default compacted near 967k tokens and the plugin's
-installer set compaction near 392k. Since 2.1.334, Claude Code itself compacts near 367k by default on 1M models.
+Between the two weeks, compaction moved earlier: from the Claude Code default before 2.1.334, near 967k tokens, to near
+392k, set by the plugin's installer. Since 2.1.334, Claude Code itself compacts near 367k by default on 1M models.
+
+After 2.1.334, the average context stayed between 199k and 241k tokens per request (Dec 5–24, 2026). That does not show
+how much the plugin saves today: most of the drop in the table came from the earlier compaction, which is now the Claude
+Code default, and the plugin's rules were already on in both weeks.
 
 ## What's inside
 
