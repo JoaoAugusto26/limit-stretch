@@ -3,7 +3,7 @@
 Notable changes to the plugin. Versions follow [Semantic Versioning](https://semver.org/). Claude Code only delivers
 an update when `version` in [`plugin.json`](plugins/limit-stretch/.claude-plugin/plugin.json) changes.
 
-## [2.1.0] - 2026-12-24
+## [2.1.0] - 2026-12-25
 
 ### Added
 - Usage X-ray: what ran without you typing (background task notices, scheduled prompts and loops, messages from other
@@ -23,6 +23,12 @@ an update when `version` in [`plugin.json`](plugins/limit-stretch/.claude-plugin
   of the real output.
 - Session rules: don't pass `model` when calling one of the three subagents (it overrides the one in their file), and
   what a request to them needs to say.
+- `etapa` writes only what is needed: the smallest code that solves the request, reusing what already exists. In a small
+  test with Opus 5.6 (three tasks, four pairs with and without the rule, all eight runs right), it cut the estimated cost
+  by 31%, the output tokens by 36% and the lines written by 65%.
+- `operario` stays on Sonnet, and its description and the session rules say when to call it with Haiku: a simple swap on
+  data already checked. In 24 runs, Haiku 5.5 got those right every time for about 14 times less, but missed one of three
+  broken rows in both rounds when it had to check the data.
 - Usage X-ray: the characters per token are measured in your own conversations instead of assumed, and the prices cover
   the 5.6 models and Haiku 5.5.
 - READMEs: results measured again with the corrected X-ray, and `etapa` starts with about 16k tokens since Claude Code

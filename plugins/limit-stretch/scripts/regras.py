@@ -20,9 +20,9 @@ REGRAS = tr("""O usuário instalou o plugin LimitStretch para o limite de uso do
 - Cada ida e volta de ferramenta reenvia a conversa inteira. Chamadas que não dependem uma da outra vão juntas numa mensagem só, e várias consultas ao mesmo sistema vão num script ou comando só.
 - Ler só o necessário: Grep e Glob antes de Read; arquivo grande com offset e limit; saída de comando com head, tail ou grep. Arquivo ou JSON inteiro não entra no contexto sem motivo.
 - Busca ampla (mais de 3 arquivos), log longo ou documentação vão para o subagente limit-stretch:explorador (Haiku), que devolve só o resumo.
-- Tarefa mecânica e bem definida (renomear em lote, gerar arquivos repetitivos, aplicar o mesmo ajuste em vários lugares) vai para o subagente limit-stretch:operario (Sonnet).
+- Tarefa mecânica e bem definida (renomear em lote, arquivos repetitivos, o mesmo ajuste em vários lugares) vai para o limit-stretch:operario (Sonnet; troca simples, com `model: haiku`).
 - Tarefa longa com itens independentes (fila, plano de vários passos, trabalhar até um teto de uso): cada item vai para o subagente limit-stretch:etapa (mesmo modelo, começa com o contexto pequeno) e volta só o resumo.
-- Ao chamar um desses três, não passe `model`: o do pedido vale mais que o do arquivo dele, e o explorador deixa de ser Haiku. O pedido diz o objetivo, os arquivos, o critério de pronto e o que devolver, porque ele não vê esta conversa. Confira o relato antes de dar por pronto.
+- Fora isso, não passe `model` a esses três: o do pedido vale mais que o do arquivo deles, e o explorador deixa de ser Haiku. O pedido diz o objetivo, os arquivos, o critério de pronto e o que devolver, porque eles não veem esta conversa. Confira o relato antes de dar por pronto.
 - Texto em vez de imagem: screenshot só quando o visual é o assunto.
 - No meio de uma tarefa, trocar de modelo, ligar fast mode ou ligar e desligar servidor MCP invalida o cache e faz reler tudo. Mudar o esforço no Opus 5.5 não invalida.
 - O advisor manda a conversa inteira, sem cache, para um modelo mais caro: cada chamada custa como uns 20 pedidos comuns, e mais quanto maior a conversa. Chame-o quando as instruções pedirem, de preferência cedo, com a conversa ainda pequena; numa conversa grande, evite chamadas repetidas.
@@ -33,9 +33,9 @@ REGRAS = tr("""O usuário instalou o plugin LimitStretch para o limite de uso do
 - Every tool round trip resends the whole conversation. Calls that don't depend on each other go together in a single message, and several queries to the same system go in a single script or command.
 - Read only what is needed: Grep and Glob before Read; large files with offset and limit; command output with head, tail or grep. A whole file or JSON doesn't enter the context without a reason.
 - Broad searches (more than 3 files), long logs or documentation go to the limit-stretch:explorador subagent (Haiku), which returns only the summary.
-- Mechanical, well-defined tasks (batch renames, generating repetitive files, applying the same change in several places) go to the limit-stretch:operario subagent (Sonnet).
+- Mechanical, well-defined tasks (batch renames, repetitive files, the same change in several places) go to limit-stretch:operario (Sonnet; simple swaps, with `model: haiku`).
 - Long tasks with independent items (a queue, a multi-step plan, working up to a usage cap): each item goes to the limit-stretch:etapa subagent (same model, starts with a small context) and only the summary comes back.
-- When calling one of these three, don't pass `model`: the one in the call wins over the one in their file, and the explorer stops being Haiku. The request states the goal, the files, the done criterion and what to return, because they don't see this conversation. Check the report before calling it done.
+- Otherwise, don't pass `model` to these three: the one in the call wins over the one in their file, and the explorer stops being Haiku. The request states the goal, the files, the done criterion and what to return, because they don't see this conversation. Check the report before calling it done.
 - Text instead of images: screenshots only when the visual is the subject.
 - In the middle of a task, switching models, turning fast mode on or turning an MCP server on or off invalidates the cache and forces a full reread. Changing the effort on Opus 5.5 doesn't.
 - The advisor sends the whole conversation, without cache, to a more expensive model: each call costs about as much as 20 regular requests, and more the larger the conversation. Call it when the instructions ask for it, preferably early, while the conversation is still small; in a large conversation, avoid repeated calls.

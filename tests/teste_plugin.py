@@ -92,11 +92,16 @@ confere(all("Não chame o advisor" in t for t in _agentes.values())
         and all("Não mude um teste para ele passar" in _agentes[n] and "copiadas como saíram" in _agentes[n]
                 and "na primeira linha, com o motivo" in _agentes[n] for n in ("operario", "etapa")),
         "subagentes: nenhum chama o advisor; operario e etapa não mexem em teste, dizem quando não deu e trazem a saída real")
+_desc_operario = re.search(r"^description: (.+)$", _agentes["operario"], re.M).group(1)
+confere("Escreva só o necessário: o menor código que resolve o pedido" in _agentes["etapa"]
+        and "model haiku" in _desc_operario and "haiku model" in _desc_operario and ": " not in _desc_operario,
+        "etapa escreve só o necessário; a descrição do operario diz quando pedir o Haiku (e continua sendo um YAML válido)")
 
 # regras.py
 c, o = hook("regras.py", {"hook_event_name": "SessionStart", "source": "startup"})
 regras_pt = o["hookSpecificOutput"]["additionalContext"] if o else ""  # o texto de verdade, para o raio-x adiante
 confere("não passe `model`" in regras_pt and "critério de pronto" in regras_pt, "regras: chamar os subagentes sem o model e com o pedido completo")
+confere("(Sonnet; troca simples, com `model: haiku`)" in regras_pt, "regras: o Haiku no operario, só numa troca simples")
 confere(c == 0 and "limit-stretch:explorador" in regras_pt and regras_pt.startswith("O usuário instalou o plugin LimitStretch"),
         "SessionStart devolve as regras")
 confere("O advisor manda a conversa inteira, sem cache" in o["hookSpecificOutput"]["additionalContext"],
@@ -1201,6 +1206,7 @@ sem_pt = lambda t: t and not re.search(r"[ãõçáéíóúâêà]|\bmil\b|\bvoc�
 c, o = hook("regras.py", {"hook_event_name": "SessionStart", "source": "startup"}, EN)
 ctx = o["hookSpecificOutput"]["additionalContext"]
 en_ctx = {"regras": ctx}  # os textos em inglês que os hooks põem no contexto, para o raio-x reconhecer adiante
+confere("(Sonnet; simple swaps, with `model: haiku`)" in ctx, "em inglês: o Haiku no operario, só numa troca simples")
 confere(c == 0 and ctx.startswith("The user installed the LimitStretch plugin") and "limit-stretch:explorador" in ctx
         and sem_pt(ctx), "em inglês: regras da sessão")
 (proj / ".claude" / "passagem.md").write_text("# Handoff\n", encoding="utf-8")

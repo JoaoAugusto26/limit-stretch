@@ -53,8 +53,8 @@ Code default, and the plugin's rules were already on in both weeks.
 |---|---|
 | Session rules (`SessionStart` hook) | About 400 words of saving preferences: batch independent tool calls, read only what's needed, delegate wide searches, don't invalidate the cache, suggest `/clear` when the topic changes. Re-added after `/clear` and `/compact`. |
 | `explorador` subagent (Haiku) | Does heavy searching and reading and returns only a summary, so the reading never enters the main model's context. |
-| `operario` subagent (Sonnet) | Runs mechanical, already-decided tasks (batch renames, repetitive files). |
-| `etapa` subagent (same model) | Runs one independent item of a long task with a small context (in the author's usage, about 16k tokens at the start, versus about 49k for general-purpose) and returns only a summary. |
+| `operario` subagent (Sonnet) | Runs mechanical, already-decided tasks (batch renames, repetitive files). For a simple swap on data already checked, `model: haiku` in the call did the same for about 14 times less. |
+| `etapa` subagent (same model) | Runs one independent item of a long task with a small context (in the author's usage, about 16k tokens at the start, versus about 49k for general-purpose) and returns only a summary. It writes only the code the item needs, which cut its cost by 31% in a small test. |
 | Read guard (`PreToolUse` on `Read`) | Holds a whole-file read of a file over 1,200 lines or 120 KB once and suggests Grep with offset/limit. Repeating the same Read lets it through. |
 | Shorter test output (`PreToolUse` on `Bash`) | A test run (pytest, npm test, mvn test, gradle, go, cargo, dotnet) returns only the last 150 lines; the exit code stays the tests'. Only touches simple commands. |
 | Half-scale screenshots (in-app browser) | A screenshot requested without a scale comes out at 0.5: about a quarter of the tokens, and every later request rereads it. Zoom and explicit scales are left alone. |

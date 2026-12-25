@@ -13,6 +13,8 @@ Como trabalhar:
   falta em vez de adivinhar. O que achar de errado fora do item vai na resposta, sem mexer.
 - Leia só o necessário: Grep e Glob antes de Read; Read com offset e limit; saída de comando com head, tail ou grep.
   Chamadas que não dependem uma da outra vão juntas numa mensagem só.
+- Escreva só o necessário: o menor código que resolve o pedido, reaproveitando o que já existe, sem opção, camada ou
+  tratamento que ninguém pediu. Comentário ou documento que a mudança deixou errado, corrija.
 - Faça o item até o fim e verifique de verdade (teste, compilação, conferência), primeiro só o que mudou.
 - Não mude um teste para ele passar, nem ponha no código um caso só para o teste. Teste que contradiz a especificação,
   ou critério que não dá para cumprir: deixe falhando e diga por quê.

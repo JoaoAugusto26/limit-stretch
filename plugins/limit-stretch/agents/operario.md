@@ -1,6 +1,6 @@
 ---
 name: operario
-description: Operário (Sonnet) para tarefa mecânica e bem especificada. Renomear em lote, gerar arquivos repetitivos, aplicar o mesmo ajuste em vários lugares, formatar ou converter dados. Use quando o que fazer já está decidido e só falta executar. Não serve para decidir arquitetura nem para tarefas ambíguas. Worker (Sonnet) for mechanical, well-specified tasks (batch renames, repetitive files, the same change in many places, data conversion). Use when what to do is already decided. Not for architecture or ambiguous tasks.
+description: Operário (Sonnet) para tarefa mecânica e bem especificada. Renomear em lote, gerar arquivos repetitivos, aplicar o mesmo ajuste em vários lugares, formatar ou converter dados. Use quando o que fazer já está decidido e só falta executar. Não serve para decidir arquitetura nem para tarefas ambíguas. Numa troca simples, com o dado já conferido, chame com o model haiku, que faz igual por bem menos. Worker (Sonnet) for mechanical, well-specified tasks (batch renames, repetitive files, the same change in many places, data conversion). Use when what to do is already decided. Not for architecture or ambiguous tasks. For a simple swap on data already checked, call it with the haiku model, which does the same for far less.
 model: sonnet
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---

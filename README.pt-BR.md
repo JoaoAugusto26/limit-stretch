@@ -156,8 +156,8 @@ as regras do plugin já estavam ligadas nas duas semanas.
 |---|---|
 | Regras da sessão (hook `SessionStart`) | Umas 400 palavras de preferências de economia: juntar chamadas de ferramenta independentes, ler só o necessário, delegar buscas amplas, não invalidar o cache, sugerir `/clear` quando o assunto muda. Voltam depois de `/clear` e `/compact`. |
 | Subagente `explorador` (Haiku) | Faz as buscas e leituras pesadas e devolve só um resumo, então a leitura nunca entra no contexto do modelo principal. |
-| Subagente `operario` (Sonnet) | Executa tarefas mecânicas já decididas (renomear em lote, arquivos repetitivos). |
-| Subagente `etapa` (mesmo modelo) | Faz um item independente de uma tarefa longa com o contexto pequeno (no uso do autor, uns 16 mil tokens no começo, contra uns 49 mil do general-purpose) e devolve só um resumo. |
+| Subagente `operario` (Sonnet) | Executa tarefas mecânicas já decididas (renomear em lote, arquivos repetitivos). Numa troca simples, com o dado já conferido, `model: haiku` na chamada fez igual por umas 14 vezes menos. |
+| Subagente `etapa` (mesmo modelo) | Faz um item independente de uma tarefa longa com o contexto pequeno (no uso do autor, uns 16 mil tokens no começo, contra uns 49 mil do general-purpose) e devolve só um resumo. Escreve só o código que o item pede, o que cortou 31% do custo dele num teste pequeno. |
 | Trava de leitura (`PreToolUse` no `Read`) | Segura uma vez a leitura inteira de um arquivo com mais de 120 KB, ou com mais de 1.200 linhas a partir de uns 30 KB, e sugere Grep com offset/limit. Repetir o mesmo Read em até 10 minutos deixa passar. |
 | Saída de teste mais curta (`PreToolUse` no `Bash`) | Uma rodada de testes (pytest, npm test, mvn test, gradle, go, cargo, dotnet) devolve só as últimas 150 linhas; o código de saída continua o dos testes. Só mexe em comandos simples. |
 | Screenshots em meia escala (navegador do app) | Um screenshot pedido sem escala sai em 0,5: mais ou menos um quarto dos tokens, e cada pedido seguinte relê a imagem. Zoom e escalas explícitas ficam como estão. |

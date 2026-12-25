@@ -71,7 +71,9 @@ economizam para ele.
    mostra as mais chamadas.
 3. **Leitura barata.** Grep e Glob antes de Read; Read com offset e limit; saída de comando com head, tail ou grep.
    A leitura ampla vai para o subagente `limit-stretch:explorador` (Haiku), que devolve só o resumo.
-4. **Execução mecânica fora do Opus.** Tarefa já decidida e repetitiva vai para `limit-stretch:operario` (Sonnet).
+4. **Execução mecânica fora do Opus.** Tarefa já decidida e repetitiva vai para `limit-stretch:operario` (Sonnet). Se for
+   só uma troca, com o dado já conferido, chame com `model: haiku`: em 24 execuções, fez igual por umas 14 vezes menos,
+   mas deixou passar dado errado quando precisava conferir.
    Item independente de uma tarefa longa (fila, trabalhar até um teto) vai para `limit-stretch:etapa`: mesmo modelo,
    começa com uns 16 mil tokens (o general-purpose, com todas as ferramentas, começa com uns 49 mil).
 5. **Cache preservado.** No meio da tarefa, não trocar de modelo, não ligar fast mode, não ligar ou desligar MCP.
