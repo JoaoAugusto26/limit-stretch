@@ -165,6 +165,12 @@ c, o = hook("guarda_leitura.py", {**base, "tool_input": {"file_path": str(acento
 confere(o and o["hookSpecificOutput"]["permissionDecision"] == "deny", "caminho com acento é lido certo (entrada em UTF-8)")
 c, o = hook("guarda_leitura.py", {"session_id": "s2", "tool_input": {"file_path": str(grande)}}, {"PROMOCAO_LEITURA_MAX_LINHAS": "9000", "PROMOCAO_LEITURA_MAX_KB": "500"})
 confere(o is None, "limites ajustáveis por variável de ambiente")
+medido = TMP / "medido.log"  # em bytes: no Windows, o write_text trocaria o fim de linha e mudaria o tamanho
+medido.write_bytes((b"x" * 99 + b"\n") * 2300)
+for lingua, trecho in (("pt", "uns 104 mil tokens"), ("en", "about 104k tokens")):
+    c, o = hook("guarda_leitura.py", {"session_id": f"medida-{lingua}-{RODADA}", "tool_input": {"file_path": str(medido)}}, {"PROMOCAO_IDIOMA": lingua})
+    confere(o and trecho in o["hookSpecificOutput"]["permissionDecisionReason"],
+            f"guarda de leitura ({lingua}): conta 2,2 caracteres por token, como o raio-x mediu (230 mil são uns 104 mil tokens, e não 57 mil)")
 
 # encurtar_testes.py
 def bash(cmd, **extra):

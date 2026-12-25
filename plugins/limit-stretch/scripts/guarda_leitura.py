@@ -12,6 +12,9 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # o -I tira esta pasta do sys.path
 from idioma import tr  # noqa: E402
 
+# Caracteres por token, pela mesma medida do raio-x: em 21 dias (ate 25/12/2026), deu 2,22 nas 242 leituras de arquivo e
+# 2,17 nos 1.468 resultados de todas as ferramentas. Com os 4 de antes, o aviso mostrava metade dos tokens.
+CHARS_TOKEN = 2.2
 LIBERADOS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".pdf", ".ipynb", ".svg"}
 
 
@@ -58,7 +61,7 @@ def principal():
         return 0
     with open(marca, "w") as f:
         f.write(str(time.time()))
-    tokens = tamanho // 4
+    tokens = int(tamanho / CHARS_TOKEN)
     motivo = tr(f"Arquivo grande ({linhas} linhas, {tamanho // 1024} KB, uns {tokens // 1000} mil tokens). Lido inteiro, "
                 "ele fica no contexto e é relido em todo pedido daqui para frente. Ache o trecho com Grep e leia com "
                 "offset/limit, ou peça ao subagente limit-stretch:explorador. Se precisar mesmo dele inteiro, repita "

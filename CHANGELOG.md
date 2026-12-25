@@ -31,6 +31,8 @@ an update when `version` in [`plugin.json`](plugins/limit-stretch/.claude-plugin
 ### Fixed
 - Usage X-ray: a task notice no longer counts as a message of yours, so the cost per message is right.
 - Usage X-ray: a response copied to another conversation counts once.
+- Read guard: the token count in its message uses the characters per token measured by the X-ray (2.2) instead of 4, which
+  showed about half of the real number.
 
 ## [2.0.0] - 2026-12-08
 
