@@ -64,9 +64,10 @@ SOZINHAS = {"task_notification": "tarefa", "task-notification": "tarefa", "peer"
 MUITOS_SUBAGENTES = 20  # numa sessao so: o relatorio avisa se eles tambem pesaram (medido em 24/12: 381 numa, com 36% do custo)
 TURNO_LONGO = 100  # pedidos numa resposta so: de 1 a 7/12, os 6 turnos assim levaram 49% do custo
 # Subagente no comeco (1o pedido, medido em 07/12): explorador (6 ferramentas) 10 mil de mediana em 21; general-purpose
-# (todas as ferramentas) 49 mil em 6. A etapa de verdade comecou com 9,1 mil (07/12, 1 caso): conta 10 mil com folga.
-PISO_ETAPA = 10_000
-ITEM_ETAPA = 40       # pedidos por item na simulacao (com 20: 17-18% em vez de 19-20% do custo, em 7 e 14 dias)
+# (todas as ferramentas) 49 mil em 6. A etapa, desde o Claude Code 2.1.354, comeca com 16,2 mil de mediana em 14 (25/12;
+# antes, 9 a 15 mil em 7).
+PISO_ETAPA = 16_000
+ITEM_ETAPA = 40       # pedidos por item na simulacao (com 20: 17-18% em vez de 19-20% do custo, em 7 e 14 dias, com o piso em 10 mil)
 PASSAGEM_ETAPA = 5_000  # o que a conversa principal manda para a etapa e o resumo que volta
 SEGURADA = ("Lido inteiro, ele fica no contexto", "Read whole, it stays in context")  # o guarda_leitura negou o Read: vira um tool_result com is_error
 # Uso de um plugin: ferramenta do servidor MCP dele (mcp__plugin_<plugin>_<servidor>__...), skill ou subagente

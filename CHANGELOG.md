@@ -26,7 +26,7 @@ an update when `version` in [`plugin.json`](plugins/limit-stretch/.claude-plugin
 - Usage X-ray: the characters per token are measured in your own conversations instead of assumed, and the prices cover
   the 5.6 models and Haiku 5.5.
 - READMEs: results measured again with the corrected X-ray, and `etapa` starts with about 16k tokens since Claude Code
-  2.1.354 (it was 10k).
+  2.1.354 (it was 10k). The X-ray's `etapa` simulation starts from those 16k too, so the savings it shows are smaller.
 
 ### Fixed
 - Usage X-ray: a task notice no longer counts as a message of yours, so the cost per message is right.

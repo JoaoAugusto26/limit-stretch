@@ -637,7 +637,7 @@ s = raio_de("base22", linhas22)
 confere("1 mensagem(ns) viraram turnos de 100 ou mais pedidos e levaram 90% do custo, com contexto médio de 200 mil tokens" in s
         and "subagente" in s, "raio-x: turno longo que pesa vira recomendação (começar limpo e itens em subagentes)")
 _m = re.search(r"limit-stretch:etapa.*Simulado nesses turnos, com um item a cada 40 pedidos: uns (\d+)% a menos", s)
-confere(_m and 50 <= int(_m.group(1)) <= 90, "raio-x: o turno longo aponta o subagente etapa e mostra a economia simulada")
+confere(_m and 45 <= int(_m.group(1)) <= 90, "raio-x: o turno longo aponta o subagente etapa e mostra a economia simulada")
 _q = [{"ctx": c, "fim": c, "modelo": "claude-opus-5-5"} for c in [200_000] * 40 + [80_000] + [100_000] * 39]
 _real, _sim = raio_x.simular_etapas(_q)
 _r20, _s20 = raio_x.simular_etapas(_q[:20])
